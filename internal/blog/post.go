@@ -51,8 +51,13 @@ type Post struct {
 	// beats the depth the reader last chose, and the address beats it.
 	Depth string
 	// BadDate is the date in the front matter that could not be read. It is
-	// empty when there was no date, or when the one there was read.
+	// empty when there was no date, when the date line was blank, or when the
+	// one there was read: DateBroken tells those apart.
 	BadDate string
+	// DateBroken is true when the front matter has a date line that could not
+	// be read, a blank one included. A post with no date line at all leaves it
+	// false, and takes the time of its file.
+	DateBroken bool
 }
 
 // Lead gives the one sentence version. A post that does not carry that depth

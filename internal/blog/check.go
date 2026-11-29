@@ -90,6 +90,10 @@ func (s *Site) Check() Report {
 	for _, p := range s.store.Index() {
 		report.Findings = append(report.Findings, s.dateFindings(p)...)
 	}
+	// a file with no depth is not in the index, but its date is still written
+	for _, p := range s.store.Incomplete() {
+		report.Findings = append(report.Findings, s.dateFindings(p)...)
+	}
 	for _, d := range s.store.Duplicates() {
 		report.add(Finding{
 			Level:   LevelError,
@@ -155,8 +159,17 @@ func (s *Site) depthFindings(p *Post) []Finding {
 
 // dateFindings says what is wrong with the date of a post.
 func (s *Site) dateFindings(p *Post) []Finding {
-	if p.BadDate == "" {
+	if !p.DateBroken {
 		return nil
+	}
+	if p.BadDate == "" {
+		return []Finding{{
+			Level:   LevelError,
+			Kind:    KindBadDate,
+			Slug:    p.Slug,
+			File:    p.File,
+			Message: "the date is blank: it wants a day, as in 2026-01-31",
+		}}
 	}
 	return []Finding{{
 		Level:   LevelError,

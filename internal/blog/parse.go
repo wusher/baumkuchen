@@ -302,6 +302,7 @@ func parsePost(src content.Source, file string) (*Post, error) {
 			// the date is there and cannot be read: the file time stands in
 			// for it, and the check names the date that was written
 			p.BadDate = d
+			p.DateBroken = true
 		} else {
 			p.Date = t
 		}

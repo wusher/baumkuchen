@@ -1145,3 +1145,103 @@ func TestInitWritesAFileThatIsRead(t *testing.T) {
 		t.Errorf("the address is %q, want the loopback one", set.file.Addr)
 	}
 }
+
+// checkFindings runs the check on one folder and gives the code and findings.
+func checkFindings(t *testing.T, posts string) (int, []map[string]any) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"check", "--json", posts}, &stdout, &stderr)
+	var report struct {
+		Findings []map[string]any `json:"findings"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("the report is not JSON: %v\n%s", err, stdout.String())
+	}
+	return code, report.Findings
+}
+
+// dateFindingFiles gives the names of the files with a bad-date finding.
+func dateFindingFiles(findings []map[string]any) []string {
+	var out []string
+	for _, f := range findings {
+		if f["kind"] == "bad-date" {
+			out = append(out, filepath.Base(f["file"].(string)))
+		}
+	}
+	return out
+}
+
+// A post with no date line is fine: the file time stands in, and the check
+// says nothing about a date.
+func TestCheckOmittedDateIsNotAnError(t *testing.T) {
+	// arrange
+	posts := filepath.Join(t.TempDir(), "posts")
+	write(t, filepath.Join(posts, "nodate.md"),
+		"---\ntag: earth\n---\n\n# No Date\n\n# Sentence\n\nA line about it.\n")
+
+	// act
+	code, findings := checkFindings(t, posts)
+
+	// assert
+	if code != 0 {
+		t.Errorf("the code is %d, want 0", code)
+	}
+	if got := dateFindingFiles(findings); len(got) != 0 {
+		t.Errorf("the check named a date for %v, want none", got)
+	}
+}
+
+// A date line that is written and left blank is a bad date, not a missing one.
+func TestCheckBlankDateIsAnError(t *testing.T) {
+	// arrange
+	posts := filepath.Join(t.TempDir(), "posts")
+	write(t, filepath.Join(posts, "blank.md"),
+		"---\ndate:\n---\n\n# Blank\n\n# Sentence\n\nA line about it.\n")
+
+	// act
+	code, findings := checkFindings(t, posts)
+
+	// assert
+	if code != 1 {
+		t.Errorf("the code is %d, want 1", code)
+	}
+	got := dateFindingFiles(findings)
+	if len(got) != 1 || got[0] != "blank.md" {
+		t.Errorf("the bad-date findings are for %v, want [blank.md]", got)
+	}
+	for _, f := range findings {
+		if f["kind"] == "bad-date" && f["level"] != "error" {
+			t.Errorf("the finding is a %v, want an error", f["level"])
+		}
+	}
+}
+
+// A file with no depth is out of the index, but its written date is still
+// checked, a draft included.
+func TestCheckMalformedDateWithoutDepth(t *testing.T) {
+	// arrange
+	posts := filepath.Join(t.TempDir(), "posts")
+	write(t, filepath.Join(posts, "nodepth.md"),
+		"---\ndate: yesterday\n---\n\n# Nothing\n\nJust a title.\n")
+	write(t, filepath.Join(posts, "draft.md"),
+		"---\ndate: soon\ndraft: true\n---\n\n# Draft\n")
+	write(t, filepath.Join(posts, "fine.md"),
+		"---\ndate: 2026-01-02\n---\n\n# Fine\n\nJust a title.\n")
+
+	// act
+	code, findings := checkFindings(t, posts)
+
+	// assert
+	if code != 1 {
+		t.Errorf("the code is %d, want 1", code)
+	}
+	got := dateFindingFiles(findings)
+	if len(got) != 2 {
+		t.Fatalf("the bad-date findings are for %v, want nodepth.md and draft.md", got)
+	}
+	seen := map[string]bool{got[0]: true, got[1]: true}
+	if !seen["nodepth.md"] || !seen["draft.md"] {
+		t.Errorf("the bad-date findings are for %v, want nodepth.md and draft.md", got)
+	}
+}

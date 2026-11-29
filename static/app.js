@@ -495,11 +495,24 @@
 
   /* Every picture in a post is a control: it can be reached with the Tab key
      and opened with Enter or the space bar, not with a mouse only. */
+  /* The name of the control says what the picture shows, so two pictures are
+     two different buttons. A picture with no alt text and no caption keeps the
+     plain action as its name. */
   [].slice.call(document.querySelectorAll('.level img')).forEach(function (img) {
+    var what = describe(img);
     img.tabIndex = 0;
     img.setAttribute('role', 'button');
-    img.setAttribute('aria-label', 'See the picture full screen');
+    img.setAttribute('aria-label', 'See the picture full screen' + (what ? ': ' + what : ''));
   });
+
+  /* What the picture shows: its alt text, or else the caption that follows it. */
+  function describe(img) {
+    var alt = (img.getAttribute('alt') || '').trim();
+    if (alt) return alt;
+    var next = img.nextElementSibling;
+    if (next && next.tagName === 'EM') return next.textContent.trim();
+    return '';
+  }
 
   function build() {
     lb = document.createElement('div');
@@ -507,6 +520,7 @@
     lb.hidden = true;
     lb.setAttribute('role', 'dialog');
     lb.setAttribute('aria-modal', 'true');
+    lb.setAttribute('aria-label', 'The picture');
     lb.innerHTML =
       '<button class="lb-x" type="button" aria-label="Close the picture">×</button>' +
       '<figure class="lb-body"><img class="lb-pic" alt=""><figcaption class="lb-cap"></figcaption></figure>';
@@ -534,6 +548,8 @@
     opener = img;
     pic.src = img.currentSrc || img.src;
     pic.alt = img.getAttribute('alt') || '';
+    /* the dialog is named for the picture it shows, so it is announced */
+    lb.setAttribute('aria-label', describe(img) || 'The picture');
     var text = captionOf(img);
     cap.textContent = text;
     cap.hidden = !text;

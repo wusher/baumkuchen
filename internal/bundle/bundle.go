@@ -151,6 +151,10 @@ func StripBytes(whole []byte) []byte {
 // beside it is the one that is wanted, and two files of one name in a zip is
 // a thing to read twice.
 func addContent(zw *zip.Writer, dir string, extra map[string][]byte) (int, error) {
+	// the folder is often itself a link; start at the real one
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
 	files, err := walk(dir)
 	if err != nil {
 		return 0, err
@@ -198,7 +202,24 @@ func walk(dir string) ([]string, error) {
 			}
 			return nil
 		}
-		if strings.HasPrefix(name, ".") || !info.Mode().IsRegular() {
+		if strings.HasPrefix(name, ".") {
+			return nil
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			// a link to a file is carried as the file it points at, the way
+			// the folder is read; a link that cannot be carried is named,
+			// never left out of a bundle that says it worked
+			target, err := os.Stat(path)
+			if err != nil {
+				return fmt.Errorf("the link %s cannot be put inside: %w", path, err)
+			}
+			if !target.Mode().IsRegular() {
+				return fmt.Errorf("the link %s cannot be put inside: it does not point at a file", path)
+			}
+			out = append(out, path)
+			return nil
+		}
+		if !info.Mode().IsRegular() {
 			return nil
 		}
 		out = append(out, path)

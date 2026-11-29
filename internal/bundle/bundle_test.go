@@ -300,3 +300,83 @@ func TestOpenOnAMarkedFileThatDoesNotMatch(t *testing.T) {
 		t.Error("a mark that does not match the file must give an error")
 	}
 }
+
+// A link to a file is carried as the file it points at, so the bundle holds
+// every post the folder lists.
+func TestTheBundleCarriesALinkedFile(t *testing.T) {
+	dir := t.TempDir()
+	program := write(t, dir, "baumkuchen", "program\n")
+	outside := t.TempDir()
+	target := write(t, outside, "linked.md", "# Linked\n")
+	content := t.TempDir()
+	write(t, content, "one.md", "# One\n")
+	if err := os.Symlink(target, filepath.Join(content, "two.md")); err != nil {
+		t.Skip("links are not available:", err)
+	}
+	out := filepath.Join(dir, "b")
+
+	n, err := Write(program, out, content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, _, err := Open(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := fs.ReadFile(files, Root+"/two.md")
+	if err != nil || string(data) != "# Linked\n" {
+		t.Errorf("the linked file came back as %q, %v", data, err)
+	}
+	if n != 2 {
+		t.Errorf("%d file(s) went in, want 2", n)
+	}
+}
+
+// A folder that is only links, and is itself a link, still bundles.
+func TestTheBundleCarriesAFolderOfLinks(t *testing.T) {
+	dir := t.TempDir()
+	program := write(t, dir, "baumkuchen", "program\n")
+	outside := t.TempDir()
+	target := write(t, outside, "a.md", "# A\n")
+	real := t.TempDir()
+	if err := os.Symlink(target, filepath.Join(real, "a.md")); err != nil {
+		t.Skip("links are not available:", err)
+	}
+	folderLink := filepath.Join(dir, "posts")
+	if err := os.Symlink(real, folderLink); err != nil {
+		t.Fatal(err)
+	}
+	n, err := Write(program, filepath.Join(dir, "b"), folderLink)
+	if err != nil || n != 1 {
+		t.Fatalf("n=%d err=%v, want 1 file", n, err)
+	}
+}
+
+// A link that cannot be carried fails the bundle and is named, rather than
+// being left out of one that says it worked.
+func TestTheBundleNamesALinkItCannotCarry(t *testing.T) {
+	cases := map[string]func(t *testing.T, content string){
+		"dangling": func(t *testing.T, content string) {
+			_ = os.Symlink(filepath.Join(content, "nowhere.md"), filepath.Join(content, "gone.md"))
+		},
+		"folder": func(t *testing.T, content string) {
+			_ = os.Symlink(t.TempDir(), filepath.Join(content, "gone.md"))
+		},
+		"unreadable loop": func(t *testing.T, content string) {
+			_ = os.Symlink("gone.md", filepath.Join(content, "gone.md"))
+		},
+	}
+	for name, mk := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			program := write(t, dir, "baumkuchen", "program\n")
+			content := t.TempDir()
+			write(t, content, "one.md", "# One\n")
+			mk(t, content)
+			_, err := Write(program, filepath.Join(dir, "b"), content)
+			if err == nil || !strings.Contains(err.Error(), "gone.md") {
+				t.Errorf("error %v should name gone.md", err)
+			}
+		})
+	}
+}

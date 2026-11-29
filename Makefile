@@ -70,10 +70,12 @@ run: ## Start the server, on the address in $(CONFIG)
 
 lint: ## Repair the format, then report what is left
 	gofmt -w -s .
-	go fix ./... 2>/dev/null || true
-	@command -v golangci-lint >/dev/null 2>&1 \
-		&& golangci-lint run --fix ./... \
-		|| echo "note: golangci-lint is not installed, gofmt and vet only"
+	go fix ./...
+	@if command -v golangci-lint >/dev/null 2>&1; then \
+		golangci-lint run --fix ./...; \
+	else \
+		echo "note: golangci-lint is not installed, gofmt and vet only"; \
+	fi
 	go vet ./...
 
 check: ## Report problems but change no file

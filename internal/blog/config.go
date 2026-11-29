@@ -4,7 +4,9 @@ package blog
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"gopkg.in/yaml.v3"
@@ -151,7 +153,9 @@ func WithFavicon(raw []byte, name string) ([]byte, error) {
 // how the settings inside the program are read: the same file, wherever it
 // came from.
 //
-// An empty file is a legal file: it says nothing, so the defaults stand.
+// An empty file is a legal file: it says nothing, so the defaults stand. So is
+// a file of only comments and blank lines: the decoder reports the end of the
+// stream, and with no setting in it that is the same as an empty file.
 func Load(raw []byte) (File, error) {
 	file := Defaults()
 	if len(bytes.TrimSpace(raw)) == 0 {
@@ -162,6 +166,9 @@ func Load(raw []byte) (File, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
 	if err := dec.Decode(&file); err != nil {
+		if errors.Is(err, io.EOF) {
+			return Defaults(), nil
+		}
 		return Defaults(), err
 	}
 	return file, nil

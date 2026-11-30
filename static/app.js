@@ -140,6 +140,34 @@
 
   var last = levels.length - 1;
 
+  /* The box is held at the height of the depth on screen. That height is only
+     right at the moment it was read: a picture with no size of its own, a web
+     font or a late style makes the text taller afterwards, and the footer
+     would sit on a height that is no longer true. So the depth on screen is
+     watched, and the height is read again when it changes. Only that depth is
+     watched: a depth that has been put away loads its pictures too, and what
+     it measures is nobody's business. While one depth is changing into
+     another the move measures for itself and the watch keeps out of it. */
+  var moving = false;
+  var watcher = null;
+  var refit = function () {
+    if (moving) return;
+    var h = height(levels[cur]);
+    if (box.style.height === h + 'px') return;
+    box.classList.add('no-anim');
+    lock(h);
+    requestAnimationFrame(function () { box.classList.remove('no-anim'); });
+  };
+  var watch = function (el) {
+    if (!watcher) return;
+    watcher.disconnect();
+    watcher.observe(el);
+  };
+  if (typeof ResizeObserver === 'function') {
+    watcher = new ResizeObserver(refit);
+    window.addEventListener('pagehide', function () { watcher.disconnect(); });
+  }
+
   /* the thumb slides freely; only the fill follows it pixel by pixel */
   var paint = function (raw) {
     range.style.setProperty('--p', (raw / last) * 100 + '%');
@@ -340,6 +368,8 @@
     lock(target);
 
     cur = next;
+    moving = true;
+    watch(into);
     ends();
 
     /* the old text is dropped the moment its last word has closed up, so
@@ -356,6 +386,8 @@
       strip(levels[cur]);
       box.style.height = height(levels[cur]) + 'px';
       settle();
+      moving = false;
+      watch(levels[cur]);   /* a size seen while it moved is read once more */
     }, doneAt);
   }
 
@@ -459,6 +491,15 @@
   put(cur);
   lock(height(levels[cur]));
   requestAnimationFrame(function () { box.classList.remove('no-anim'); });
+  watch(levels[cur]);
+  /* where a browser has no ResizeObserver, the one thing it can still say is
+     that a picture arrived. It is heard here, on the box, and only the depth
+     on screen is believed. */
+  if (!watcher) {
+    box.addEventListener('load', function (e) {
+      if (levels[cur].contains(e.target)) refit();
+    }, true);
+  }
 
   /* coming back to the page: the thumb belongs at the depth on screen */
   document.addEventListener('visibilitychange', function () {

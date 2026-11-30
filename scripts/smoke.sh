@@ -353,6 +353,54 @@ printf '\211PNG\r\n\032\nthe picture of the working folder' > "$work/away/favico
 grep -q 'the picture of the settings file' "$work/site-bundle-icon/favicon.png" \
   || fail "the picture on the tab is not the one inside the bundle"
 
+# ---- the picture inside the bundle is the one on the disk, bytes and type ----
+# The bundle is run from a folder that holds nothing: the check, the build and
+# the live server all read the picture from inside, and a bundle made from
+# that bundle carries the same one. The server sends it with its own type.
+mkdir -p "$work/empty-one" "$work/empty-two"
+( cd "$work/empty-one" && "$work/bundle-icon" check ) >"$work/icon-check.log" 2>&1 \
+  || fail "the check of the bundle with a picture failed: $(cat "$work/icon-check.log")"
+( cd "$work/empty-one" && "$work/bundle-icon" bundle -o "$work/bundle-icon-two" ) \
+  >"$work/bundle-icon-two.log" 2>&1 \
+  || fail "a bundle of the bundle with a picture did not build: $(cat "$work/bundle-icon-two.log")"
+( cd "$work/empty-two" && "$work/bundle-icon-two" build --out "$work/site-bundle-icon-two" ) \
+  >"$work/bundle-icon-two-build.log" 2>&1 \
+  || fail "the second bundle did not build the site: $(cat "$work/bundle-icon-two-build.log")"
+for built in "$work/site-bundle-icon" "$work/site-bundle-icon-two"; do
+  cmp -s "$work/with-icon/icon.png" "$built/favicon.png" \
+    || fail "the picture in $built is not the bytes on the disk"
+done
+( cd "$work/empty-two" && exec "$work/bundle-icon-two" serve --addr "127.0.0.1:$port" ) \
+  >"$work/icon-serve.log" 2>&1 &
+server=$!
+ready=0
+for _ in $(seq 1 50); do
+  if curl -s -o /dev/null "http://127.0.0.1:$port/"; then ready=1; break; fi
+  sleep 0.1
+done
+[ "$ready" = 1 ] || fail "the bundle with a picture never answered: $(cat "$work/icon-serve.log")"
+curl -s -o "$work/served.png" -D "$work/served.head" "http://127.0.0.1:$port/favicon.png"
+cmp -s "$work/with-icon/icon.png" "$work/served.png" \
+  || fail "the picture the bundle serves is not the bytes on the disk"
+grep -qi '^content-type: image/png' "$work/served.head" \
+  || fail "the picture the bundle serves has the wrong type: $(cat "$work/served.head")"
+kill "$server" 2>/dev/null || true
+server=""
+
+# negative control: a picture that is not what its name promises is refused
+# when the bundle is made, and no program is written
+mkdir -p "$work/bad-icon"
+cp -R "$work/posts" "$work/bad-icon/posts"
+printf 'title: The Bad Icon\nfavicon: icon.png\nposts: posts\n' > "$work/bad-icon/baumkuchen.yml"
+printf 'this is plain text and not a picture' > "$work/bad-icon/icon.png"
+if ( cd "$work/away" && "$binary" bundle "$work/bad-icon" -o "$work/bundle-bad-icon" ) \
+  >"$work/bundle-bad-icon.log" 2>&1; then
+  fail "a bundle with a picture that is not a picture must not be written"
+fi
+grep -q 'does not read as' "$work/bundle-bad-icon.log" \
+  || fail "the error does not name the picture: $(cat "$work/bundle-bad-icon.log")"
+[ ! -e "$work/bundle-bad-icon" ] || fail "the refused bundle was written anyway"
+
 # ---- a program with no posts says so, and names the ways to give it some ----
 if ( cd "$work/away" && "$binary" build --out "$work/away/site3" ) >"$work/noposts.log" 2>&1; then
   fail "a program with no posts must not build a site"

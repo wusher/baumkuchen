@@ -79,7 +79,6 @@ func loadFavicon(src content.Source, icon content.Source, file string) (favicon,
 	if err != nil {
 		return favicon{}, err
 	}
-	ext := filepath.Ext(name)
 	if icon == nil {
 		// no place of its own was given: the picture is in the writing
 		icon = src
@@ -88,13 +87,30 @@ func loadFavicon(src content.Source, icon content.Source, file string) (favicon,
 	if err != nil {
 		return favicon{}, fmt.Errorf("read the favicon %s from %s: %w", file, icon.Label(), err)
 	}
-	// The bytes must be the picture the name promises. The favicon is served
-	// and exported as it is, so a settings file that named some other kind of
-	// file would otherwise publish that file's contents under a picture's name.
-	if !looksLike(ext, data) {
-		return favicon{}, fmt.Errorf("favicon %q does not read as a %s file", file, strings.TrimPrefix(ext, "."))
+	if _, err := CheckFavicon(file, data); err != nil {
+		return favicon{}, err
 	}
-	return favicon{name: name, mediaType: faviconType(ext), data: data}, nil
+	return favicon{name: name, mediaType: faviconType(filepath.Ext(name)), data: data}, nil
+}
+
+// CheckFavicon says whether the bytes are the picture the name promises, and
+// gives the name the picture has inside a program.
+//
+// The favicon is served and exported as it is, so a settings file that named
+// some other kind of file would otherwise publish that file's contents under
+// a picture's name. The bundle command asks the same question before it
+// writes the picture inside a program, so that no program is made that
+// would refuse to run.
+func CheckFavicon(file string, data []byte) (string, error) {
+	name, err := FaviconName(file)
+	if err != nil {
+		return "", err
+	}
+	ext := filepath.Ext(name)
+	if !looksLike(ext, data) {
+		return "", fmt.Errorf("favicon %q does not read as a %s file", file, strings.TrimPrefix(ext, "."))
+	}
+	return name, nil
 }
 
 // looksLike says whether the bytes begin the way the format begins.

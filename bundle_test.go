@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -235,6 +237,118 @@ func TestTheBundleRefusesAMissingPicture(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Error("the bundle was written even though the picture was not there")
+	}
+}
+
+// A picture that is not the kind its name promises is refused when the bundle
+// is made: the program reads the picture back from inside and would refuse
+// every command, so no program is written.
+func TestTheBundleRefusesAPictureThatIsNotWhatItsNamePromises(t *testing.T) {
+	for _, name := range []string{"icon.svg", "icon.png", "icon.ico"} {
+		t.Run(name, func(t *testing.T) {
+			// arrange
+			site := t.TempDir()
+			write(t, filepath.Join(site, settingsName), "title: T\nfavicon: "+name+"\n")
+			write(t, filepath.Join(site, name), "this is plain text and not a picture")
+			write(t, filepath.Join(site, "mine.md"),
+				"---\ndate: 2026-01-02\n---\n\n# Mine\n\n# Sentence\n\nA line.\n")
+			out := filepath.Join(t.TempDir(), "bundle")
+			t.Chdir(site)
+
+			// act
+			var stdout, stderr bytes.Buffer
+			code := run([]string{"bundle", ".", "-o", out}, &stdout, &stderr)
+
+			// assert
+			if code != 1 {
+				t.Fatalf("the code is %d, want 1 (the error stream said: %s)", code, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), name) || !strings.Contains(stderr.String(), "does not read as") {
+				t.Errorf("the message does not name the picture and the fault: %q", stderr.String())
+			}
+			if _, err := os.Stat(out); err == nil {
+				t.Error("the bundle was written even though the picture is not what its name promises")
+			}
+		})
+	}
+}
+
+// Each kind of picture comes out of the bundle as the same bytes with the
+// type of its kind, read from inside the bundle and not from the disk. The
+// finished program is run the same way, and again after a rebundle, by the
+// smoke test.
+func TestThePictureInsideABundleIsTheSameBytesAndTypeAsOnTheDisk(t *testing.T) {
+	cases := []struct{ file, typ, body string }{
+		{"icon.svg", "image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg"><circle r="7"/></svg>`},
+		{"icon.png", "image/png", "\x89PNG\r\n\x1a\nthe picture"},
+		{"icon.ico", "image/x-icon", "\x00\x00\x01\x00the picture"},
+	}
+	for _, c := range cases {
+		t.Run(c.file, func(t *testing.T) {
+			// arrange
+			site := t.TempDir()
+			write(t, filepath.Join(site, settingsName), "title: T\nfavicon: "+c.file+"\n")
+			write(t, filepath.Join(site, c.file), c.body)
+			write(t, filepath.Join(site, "mine.md"),
+				"---\ndate: 2026-01-02\n---\n\n# Mine\n\n# Sentence\n\nA line.\n")
+			first := filepath.Join(t.TempDir(), "bundle")
+			t.Chdir(site)
+
+			// act
+			var stdout, stderr bytes.Buffer
+			if code := run([]string{"bundle", ".", "-o", first}, &stdout, &stderr); code != 0 {
+				t.Fatalf("the code is %d, want 0 (%s)", code, stderr.String())
+			}
+
+			// assert
+			files, ok, err := bundle.Open(first)
+			if err != nil || !ok {
+				t.Fatalf("the bundle does not open: %v %v", ok, err)
+			}
+			name := "favicon" + filepath.Ext(c.file)
+			got, err := fs.ReadFile(files, bundle.Root+"/"+name)
+			if err != nil {
+				t.Fatalf("the picture is not inside: %v", err)
+			}
+			if string(got) != c.body {
+				t.Errorf("the bytes inside are %q, want the ones on the disk", got)
+			}
+			raw, err := fs.ReadFile(files, bundle.Root+"/"+settingsName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(raw), "favicon: "+name) {
+				t.Errorf("the settings inside do not name the picture inside: %q", raw)
+			}
+			made, err := blog.New(blog.Config{
+				Content:       content.NewFS(files, bundle.Root),
+				Templates:     fs.FS(templateFiles),
+				Static:        fs.FS(staticFiles),
+				Favicon:       name,
+				FaviconSource: content.NewFS(files, bundle.Root),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ln, err := made.Listen("127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ln.Close()
+			go made.ServeOn(ln)
+			resp, err := http.Get("http://" + ln.Addr().String() + "/" + name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			body, _ := io.ReadAll(resp.Body)
+			if string(body) != c.body {
+				t.Errorf("the bytes at the address are %q, want the ones on the disk", body)
+			}
+			if resp.Header.Get("Content-Type") != c.typ {
+				t.Errorf("the type at the address is %q, want %q", resp.Header.Get("Content-Type"), c.typ)
+			}
+		})
 	}
 }
 

@@ -663,8 +663,7 @@ func (w *work) bundleIcon(set *settings) ([]byte, string, error) {
 	if name == "" {
 		return nil, "", nil
 	}
-	inside, err := blog.FaviconName(name)
-	if err != nil {
+	if _, err := blog.FaviconName(name); err != nil {
 		return nil, "", err
 	}
 	if source == nil {
@@ -673,6 +672,13 @@ func (w *work) bundleIcon(set *settings) ([]byte, string, error) {
 	data, err := source.Read(name)
 	if err != nil {
 		return nil, "", fmt.Errorf("the favicon %s is not there: %w", name, err)
+	}
+	// the program reads the picture again where it is carried, and refuses a
+	// picture that is not the one its name promises: so the bundle refuses
+	// it first, and no program is made that would not run
+	inside, err := blog.CheckFavicon(name, data)
+	if err != nil {
+		return nil, "", err
 	}
 	return data, inside, nil
 }

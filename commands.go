@@ -196,6 +196,7 @@ func (w *work) postsFolder(set *settings) (folder string, inside bool, err error
 			if content.NewDir(folder).Exists() {
 				return folder, false, nil
 			}
+			return "", false, namedPostsError(folder)
 		}
 		return w.cmd.folder, false, nil
 	}
@@ -213,8 +214,32 @@ func (w *work) postsFolder(set *settings) (folder string, inside bool, err error
 		if content.NewDir(folder).Exists() {
 			return folder, false, nil
 		}
+		// a folder the settings name that is not there is a fault, and the
+		// writing is not looked for anywhere else. The one way out is a
+		// program that carries its own posts, when the name is only missing.
+		if info, statErr := os.Stat(folder); statErr == nil && !info.IsDir() {
+			return "", false, namedPostsError(folder)
+		}
+		if set.names("posts") {
+			files, err := w.bundledContent()
+			if err != nil {
+				return "", false, err
+			}
+			if files == nil {
+				return "", false, namedPostsError(folder)
+			}
+		}
 	}
 	return "", true, nil
+}
+
+// namedPostsError says what is wrong with a posts folder the settings name:
+// there is no folder at the path, or the path is a file.
+func namedPostsError(folder string) error {
+	if info, err := os.Stat(folder); err == nil && !info.IsDir() {
+		return fmt.Errorf("the posts setting names %s, which is a file and not a folder", folder)
+	}
+	return fmt.Errorf("the posts setting names %s, and there is no folder there", folder)
 }
 
 // sameFolder says whether a path is in a folder: the settings file of the

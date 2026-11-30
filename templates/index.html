@@ -1,6 +1,6 @@
 {{define "card"}}
   <li class="card">
-    <a href="/post/{{.Slug}}">
+    <a href="{{postPath .Slug}}">
       <h2>{{.Title}}</h2>
       {{if not .Pinned}}{{with .Lead}}<div class="lead">{{.}}</div>{{end}}{{end}}
     </a>

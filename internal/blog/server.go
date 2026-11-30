@@ -16,6 +16,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path"
@@ -197,12 +198,22 @@ type pageData struct {
 	Year    int
 }
 
+// PostPath gives the address of a post: /post/ and then the slug as ONE path
+// segment. A slug is a file name, so it may hold a #, a ?, a %, a space or a
+// letter outside ASCII; each is escaped so a browser reads the whole slug as
+// the path and never as a fragment, a query or an escape. The slug itself is
+// kept as it is for the lookup and for the folder an export writes.
+func PostPath(slug string) string {
+	return "/post/" + url.PathEscape(slug)
+}
+
 // buildPages joins each page to the layout in its own template set,
 // because every page file gives its content the same name.
 func buildPages(files fs.FS) (map[string]*template.Template, error) {
 	funcs := template.FuncMap{
-		"join": strings.Join,
-		"dec":  func(n int) int { return n - 1 },
+		"join":     strings.Join,
+		"dec":      func(n int) int { return n - 1 },
+		"postPath": PostPath,
 	}
 	pages := map[string]*template.Template{}
 	for _, name := range []string{"index.html", "post.html", "404.html"} {

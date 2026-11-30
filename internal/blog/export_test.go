@@ -1,7 +1,13 @@
 package blog
 
 import (
+	"html/template"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -344,4 +350,97 @@ func TestExportUnderAFolder(t *testing.T) {
 	if strings.Contains(index, `href="/static`) || strings.Contains(index, `href="/post`) {
 		t.Error("a link was left at the root")
 	}
+}
+
+// slugs a file name can hold that a URL would otherwise read as something else
+var awkwardSlugs = []string{"What #1?", "100% sure", "a%2Fb", "two words", "café ünï", "q?x=1#frag"}
+
+// TestPostLinksReachTheirPostLive follows the generated href of each post to
+// the post, over real HTTP, as a browser would: the path is cut at ? and #,
+// then read back from its escapes.
+func TestPostLinksReachTheirPostLive(t *testing.T) {
+	dir := t.TempDir()
+	for _, slug := range awkwardSlugs {
+		postFile(t, dir, slug+".md", "---\ndate: 2026-01-01\n---\n", "T "+slug)
+	}
+	site := testSite(t, dir)
+	srv := httptest.NewServer(site.routes())
+	defer srv.Close()
+
+	index := httpBody(t, srv.URL+"/")
+	for _, slug := range awkwardSlugs {
+		want := `href="` + PostPath(slug) + `"`
+		if !strings.Contains(index, want) {
+			t.Fatalf("index lacks %s", want)
+		}
+		u, err := url.Parse(srv.URL + PostPath(slug))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Fragment != "" || u.RawQuery != "" || u.Path != "/post/"+slug {
+			t.Errorf("%q: href leaks fragment/query or double-encodes: path=%q q=%q f=%q", slug, u.Path, u.RawQuery, u.Fragment)
+		}
+		if body := httpBody(t, u.String()); !strings.Contains(body, "T "+template.HTMLEscapeString(slug)) {
+			t.Errorf("%q: followed href did not reach the post", slug)
+		}
+	}
+}
+
+// TestPostLinksReachTheirPostStatic exports the site, serves the folder as a
+// static host does (decoded path to file), and follows each href under a base.
+func TestPostLinksReachTheirPostStatic(t *testing.T) {
+	dir := t.TempDir()
+	for _, slug := range awkwardSlugs {
+		postFile(t, dir, slug+".md", "---\ndate: 2026-01-01\n---\n", "T "+slug)
+	}
+	root := os.DirFS("../..")
+	site, err := New(Config{Posts: dir, Templates: root, Static: root, Base: "blog"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	host := httptest.NewServer(staticHost(out, "/blog"))
+	defer host.Close()
+	index := httpBody(t, host.URL+"/blog/")
+	for _, slug := range awkwardSlugs {
+		want := `href="/blog` + PostPath(slug) + `"`
+		if !strings.Contains(index, want) {
+			t.Fatalf("exported index lacks %s", want)
+		}
+		if body := httpBody(t, host.URL+"/blog"+PostPath(slug)); !strings.Contains(body, "T "+template.HTMLEscapeString(slug)) {
+			t.Errorf("%q: static href did not reach the exported post", slug)
+		}
+	}
+}
+
+func httpBody(t *testing.T, u string) string {
+	t.Helper()
+	res, err := http.Get(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 200 {
+		t.Fatalf("GET %s: %d (final %s)", u, res.StatusCode, res.Request.URL)
+	}
+	return string(b)
+}
+
+// staticHost serves a folder the way a static host does: the decoded path
+// names a file, and a folder answers with its index.html. (net/http's own
+// file server redirects a folder with a # or ? in its name to a broken
+// address, which is a fault of that server, not of the site.)
+func staticHost(dir, base string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rel := strings.TrimPrefix(path.Clean(r.URL.Path), base)
+		file := filepath.Join(dir, filepath.FromSlash(rel))
+		if fi, err := os.Stat(file); err == nil && fi.IsDir() {
+			file = filepath.Join(file, "index.html")
+		}
+		http.ServeFile(w, r, file)
+	})
 }

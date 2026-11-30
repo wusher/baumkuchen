@@ -307,3 +307,77 @@ func TestDepthName(t *testing.T) {
 		})
 	}
 }
+
+// A depth written twice keeps both sections, in file order, and names the
+// depth in Duplicates. Nothing the writer wrote is dropped.
+func TestRepeatedDepthKeepsBothSections(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	path := write(t, dir, "twice.md",
+		"# Twice\n\n# Long\n\nFirst long text.\n\n# Sentence\n\nOne line.\n\n# Long\n\nSecond long text.\n")
+
+	// act
+	p, err := ParsePost(path)
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	var long *Level
+	for i := range p.Levels {
+		if p.Levels[i].Key == "pages" {
+			long = &p.Levels[i]
+		}
+	}
+	if long == nil {
+		t.Fatalf("no long depth in %v", keys(p))
+	}
+	html := string(long.HTML)
+	a, b := strings.Index(html, "First long text."), strings.Index(html, "Second long text.")
+	if a < 0 || b < 0 || a > b {
+		t.Errorf("long depth = %q, want both sections in file order", html)
+	}
+	if len(p.Duplicates) != 1 || p.Duplicates[0] != "Long" {
+		t.Errorf("Duplicates = %v, want [Long]", p.Duplicates)
+	}
+}
+
+// Two spellings that read as the same depth are one depth written twice.
+func TestRepeatedDepthAcrossSpellings(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	path := write(t, dir, "spell.md",
+		"# Spell\n\n# Sentence\n\nOne.\n\n# **Sentance**\n\nTwo.\n")
+
+	// act
+	p, err := ParsePost(path)
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Duplicates) != 1 || p.Duplicates[0] != "Sentence" {
+		t.Errorf("Duplicates = %v, want [Sentence]", p.Duplicates)
+	}
+	html := string(p.Levels[0].HTML)
+	if !strings.Contains(html, "One.") || !strings.Contains(html, "Two.") {
+		t.Errorf("sentence = %q, want both sections", html)
+	}
+}
+
+// A depth written once leaves Duplicates empty.
+func TestSingleDepthsAreNotDuplicates(t *testing.T) {
+	// arrange
+	path := write(t, t.TempDir(), "once.md", "# Once\n\n# Sentence\n\nA.\n\n# Long\n\nB.\n")
+
+	// act
+	p, err := ParsePost(path)
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Duplicates) != 0 {
+		t.Errorf("Duplicates = %v, want none", p.Duplicates)
+	}
+}

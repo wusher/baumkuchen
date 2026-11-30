@@ -1245,3 +1245,40 @@ func TestCheckMalformedDateWithoutDepth(t *testing.T) {
 		t.Errorf("the bad-date findings are for %v, want nodepth.md and draft.md", got)
 	}
 }
+
+// A depth written twice is named by the check, with the file and the depth,
+// and the report counts it as a warning.
+func TestCheckNamesARepeatedDepth(t *testing.T) {
+	// arrange
+	posts := filepath.Join(t.TempDir(), "posts")
+	write(t, filepath.Join(posts, "twice.md"),
+		"# Twice\n\n# Sentence\n\nOne.\n\n# Long\n\nA.\n\n# long\n\nB.\n")
+	write(t, filepath.Join(posts, "spell.md"),
+		"# Spell\n\n# Sentence\n\nOne.\n\n# Sentance\n\nTwo.\n")
+
+	// act
+	code, findings := checkFindings(t, posts)
+
+	// assert
+	if code != 0 {
+		t.Errorf("the code is %d, want 0: a repeat is a warning", code)
+	}
+	got := map[string]string{}
+	for _, f := range findings {
+		if f["kind"] == "duplicate-depth" {
+			if f["level"] != "warning" {
+				t.Errorf("the finding is a %v, want a warning", f["level"])
+			}
+			got[f["file"].(string)] = f["message"].(string)
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("duplicate findings = %v, want one each for twice.md and spell.md", got)
+	}
+	if !strings.HasPrefix(got["twice.md"], "twice.md: ") || !strings.HasPrefix(got["spell.md"], "spell.md: ") {
+		t.Errorf("messages = %v, want each to name its file", got)
+	}
+	if !strings.Contains(got["twice.md"], `"Long"`) || !strings.Contains(got["spell.md"], `"Sentence"`) {
+		t.Errorf("messages = %v, want each to name its depth", got)
+	}
+}

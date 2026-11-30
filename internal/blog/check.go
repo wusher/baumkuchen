@@ -28,6 +28,8 @@ const (
 const (
 	// KindMissingDepths is a post that does not carry every depth.
 	KindMissingDepths = "missing-depths"
+	// KindDuplicateDepth is a depth the file writes under more than one heading.
+	KindDuplicateDepth = "duplicate-depth"
 	// KindBadDate is a date that cannot be read.
 	KindBadDate = "bad-date"
 	// KindDuplicateSlug is two files that want the same address.
@@ -86,6 +88,12 @@ func (s *Site) Check() Report {
 	}
 	for _, p := range s.store.Incomplete() {
 		report.Findings = append(report.Findings, s.depthFindings(p)...)
+	}
+	for _, p := range s.store.Index() {
+		report.Findings = append(report.Findings, s.duplicateFindings(p)...)
+	}
+	for _, p := range s.store.Incomplete() {
+		report.Findings = append(report.Findings, s.duplicateFindings(p)...)
 	}
 	for _, p := range s.store.Index() {
 		report.Findings = append(report.Findings, s.dateFindings(p)...)
@@ -155,6 +163,24 @@ func (s *Site) depthFindings(p *Post) []Finding {
 		File:    p.File,
 		Message: "no depth for: " + strings.Join(p.Missing, ", "),
 	}}
+}
+
+// duplicateFindings names each depth a file writes more than once.
+//
+// The text of both sections is kept and shown, joined in file order, so this
+// is a warning: the writer decides whether the two belong together.
+func (s *Site) duplicateFindings(p *Post) []Finding {
+	var out []Finding
+	for _, label := range p.Duplicates {
+		out = append(out, Finding{
+			Level:   LevelWarning,
+			Kind:    KindDuplicateDepth,
+			Slug:    p.Slug,
+			File:    p.File,
+			Message: fmt.Sprintf("%s: the depth %q is written more than once: the sections are joined in file order", p.File, label),
+		})
+	}
+	return out
 }
 
 // dateFindings says what is wrong with the date of a post.

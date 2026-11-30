@@ -622,7 +622,8 @@ Every finding holds:
 * `level` — `error` or `warning`
 * `kind` — what it is about, so a script can pick it out. The kinds are
   `missing-depths` (a post that does not carry every depth), `bad-date` (a
-  date that cannot be read), `duplicate-slug` (two files that want the same
+  date that cannot be read), `duplicate-depth` (a depth written under more
+  than one heading: both sections show, joined in file order), `duplicate-slug` (two files that want the same
   address) and `missing-picture` (a picture a post points at that is not
   there)
 * `slug` — the post it is about, when it is about one

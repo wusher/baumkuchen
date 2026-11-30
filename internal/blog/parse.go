@@ -343,9 +343,24 @@ func parsePost(src content.Source, file string) (*Post, error) {
 		p.Title = p.Slug
 	}
 
+	// A depth written twice keeps both: the sections join in file order, with
+	// a blank line between, so nothing the writer wrote is dropped. The check
+	// names the depth, so the writer can merge the two by hand.
 	found := map[string]string{}
+	seen := map[string]int{}
 	for _, s := range secs {
-		found[s.head] = strings.Join(s.body, "\n")
+		body := strings.Join(s.body, "\n")
+		if seen[s.head] > 0 {
+			found[s.head] += "\n\n" + body
+		} else {
+			found[s.head] = body
+		}
+		seen[s.head]++
+	}
+	for _, spec := range levelSpec {
+		if seen[spec.Head] > 1 {
+			p.Duplicates = append(p.Duplicates, spec.Label)
+		}
 	}
 
 	for _, spec := range levelSpec {

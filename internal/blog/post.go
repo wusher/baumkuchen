@@ -35,7 +35,10 @@ type Post struct {
 	Levels    []Level
 	Published bool
 	Missing   []string
-	File      string
+	// Duplicates names the depths the file writes under more than one heading.
+	// Their text is joined in file order, not dropped.
+	Duplicates []string
+	File       string
 
 	// Draft keeps a post off the built site. It is still on the index and
 	// still readable while the server runs, with a mark, so a writer sees it

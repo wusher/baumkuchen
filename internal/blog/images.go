@@ -73,7 +73,8 @@ func optimizeImageBytes(data []byte, to string) (int64, int64, error) {
 }
 
 // shrinkBytes reads a picture from its bytes, scales it down to the limit, and
-// encodes it again in the format it came in.
+// encodes it again in the format it came in. A JPEG that a viewer would turn
+// by its EXIF orientation is turned in the pixels first.
 //
 // An animated PNG is left alone: decoding it keeps only the first frame, so
 // writing it again would throw the animation away.
@@ -84,6 +85,16 @@ func shrinkBytes(data []byte) ([]byte, error) {
 	img, format, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
+	}
+	if format == "jpeg" {
+		// The encoder drops the EXIF block, and with it the turn a viewer
+		// makes. Make the turn in the pixels first, before the picture is
+		// scaled. If the turn cannot be read, the file is copied as it is.
+		orientation, err := jpegOrientation(data)
+		if err != nil {
+			return nil, err
+		}
+		img = orient(img, orientation)
 	}
 	img = scaleDown(img, maxImageWidth)
 

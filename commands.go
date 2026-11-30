@@ -778,9 +778,20 @@ func writeReport(w io.Writer, report blog.Report) {
 	fmt.Fprintf(w, "%d published post(s), %d draft(s), %d without a depth\n",
 		report.Published, report.Drafts, report.Incomplete)
 	for _, f := range report.Findings {
-		fmt.Fprintf(w, "%s: %s\n", f.Level, f.Message)
+		fmt.Fprintf(w, "%s: %s\n", f.Level, findingText(f))
 	}
 	fmt.Fprintf(w, "%d error(s), %d warning(s)\n", report.Errors, report.Warnings)
+}
+
+// findingText gives the message of a finding for the text report, with the
+// file it is about in front, so two files with the same words wrong are told
+// apart. A message that already begins with its file is left as it is. The
+// JSON message is not changed.
+func findingText(f blog.Finding) string {
+	if f.File == "" || strings.HasPrefix(f.Message, f.File+":") {
+		return f.Message
+	}
+	return f.File + ": " + f.Message
 }
 
 // init writes the settings file for a new site.

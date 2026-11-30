@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 )
 
@@ -225,25 +224,191 @@ func CleanBuild(dir string) error {
 
 // Every link the site writes starts at the root, because that is where the
 // server answers. A site published in a folder — a GitHub project page lives
-// at /the-repo/ — needs that folder in front of each one. These two patterns
-// catch href="/…" and src="/…", including the bare href="/" of the wordmark,
-// and leave anything else alone: an address with a scheme starts href="h, and
-// one that starts // belongs to another host.
-var (
-	absRoot = regexp.MustCompile(`\b(href|src)="/"`)
-	absPath = regexp.MustCompile(`\b(href|src)="/([^/"])`)
-)
-
-// withBase puts the folder in front of every root-absolute link on a page.
+// at /the-repo/ — needs that folder in front of each one.
+//
+// withBase reads the page as HTML, not as text: it looks at the href and src
+// of each start tag, whatever their quotes, spacing or case, and at nothing
+// else. A link that starts at the root gets the folder. An address with a
+// scheme, one that starts // (or /\, which a browser reads the same way: it
+// belongs to another host) and one that is relative are left alone, and so is
+// the text of a page — a post that shows href="/x" in a paragraph keeps it.
 func withBase(page []byte, base string) []byte {
 	if base == "" {
 		return page
 	}
-	// the path pass runs first: it cannot match href="/", and doing it the
-	// other way round would find the folder it had just written and add it
-	// again
-	page = absPath.ReplaceAll(page, []byte(`${1}="`+base+`/${2}`))
-	return absRoot.ReplaceAll(page, []byte(`${1}="`+base+`/"`))
+	var out bytes.Buffer
+	out.Grow(len(page) + 64)
+	i := 0
+	for i < len(page) {
+		lt := bytes.IndexByte(page[i:], '<')
+		if lt < 0 {
+			break
+		}
+		lt += i
+		out.Write(page[i:lt])
+		i = lt
+		rest := page[i:]
+		switch {
+		case bytes.HasPrefix(rest, []byte("<!--")):
+			i += skipPast(rest, []byte("-->"), 4)
+			out.Write(page[lt:i])
+		case len(rest) > 1 && (rest[1] == '!' || rest[1] == '?' || rest[1] == '/'):
+			i += skipPast(rest, []byte(">"), 2)
+			out.Write(page[lt:i])
+		case len(rest) > 1 && isLetter(rest[1]):
+			var name string
+			i, name = rewriteTag(&out, page, i, base)
+			// the text inside these is not markup: leave it exactly as it is
+			switch name {
+			case "script", "style", "textarea", "title":
+				end := indexFold(page[i:], "</"+name)
+				if end < 0 {
+					end = len(page) - i
+				}
+				out.Write(page[i : i+end])
+				i += end
+			}
+		default:
+			out.WriteByte('<')
+			i++
+		}
+	}
+	out.Write(page[i:])
+	return out.Bytes()
+}
+
+// skipPast gives how far to move, from the start of b, to get past the first
+// sep found at or after from. It gives len(b) when there is none.
+func skipPast(b, sep []byte, from int) int {
+	if from > len(b) {
+		return len(b)
+	}
+	n := bytes.Index(b[from:], sep)
+	if n < 0 {
+		return len(b)
+	}
+	return from + n + len(sep)
+}
+
+// indexFold is strings.Index that ignores the case of ASCII letters; sub is
+// lower case.
+func indexFold(b []byte, sub string) int {
+	for i := 0; i+len(sub) <= len(b); i++ {
+		if strings.EqualFold(string(b[i:i+len(sub)]), sub) {
+			return i
+		}
+	}
+	return -1
+}
+
+func isLetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
+
+func isSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
+}
+
+// rewriteTag copies the start tag that begins at page[i] into out, with the
+// folder put in front of a root link in href or src. It gives the index just
+// after the tag and the tag's name in lower case.
+func rewriteTag(out *bytes.Buffer, page []byte, i int, base string) (int, string) {
+	start := i
+	i++ // the <
+	for i < len(page) && !isSpace(page[i]) && page[i] != '/' && page[i] != '>' {
+		i++
+	}
+	name := strings.ToLower(string(page[start+1 : i]))
+	out.Write(page[start:i])
+	for i < len(page) {
+		// whitespace and stray slashes between attributes
+		j := i
+		for j < len(page) && (isSpace(page[j]) || page[j] == '/') {
+			j++
+		}
+		out.Write(page[i:j])
+		i = j
+		if i >= len(page) {
+			break
+		}
+		if page[i] == '>' {
+			out.WriteByte('>')
+			return i + 1, name
+		}
+		// the attribute name: a leading = belongs to the name, as in HTML
+		j = i + 1
+		for j < len(page) && !isSpace(page[j]) && page[j] != '/' && page[j] != '>' && page[j] != '=' {
+			j++
+		}
+		attr := strings.ToLower(string(page[i:j]))
+		out.Write(page[i:j])
+		i = j
+		// optional spaces, then = and the value
+		j = i
+		for j < len(page) && isSpace(page[j]) {
+			j++
+		}
+		if j >= len(page) || page[j] != '=' {
+			continue // no value: the spaces are written on the next turn
+		}
+		j++
+		for j < len(page) && isSpace(page[j]) {
+			j++
+		}
+		out.Write(page[i:j])
+		i = j
+		if i >= len(page) {
+			break
+		}
+		var vstart, vend, next int
+		switch q := page[i]; q {
+		case '"', '\'':
+			out.WriteByte(q)
+			vstart = i + 1
+			vend = bytes.IndexByte(page[vstart:], q)
+			if vend < 0 {
+				vend, next = len(page), len(page)
+			} else {
+				vend += vstart
+				next = vend + 1
+			}
+		default:
+			vstart = i
+			vend = vstart
+			for vend < len(page) && !isSpace(page[vend]) && page[vend] != '>' {
+				vend++
+			}
+			next = vend
+		}
+		value := page[vstart:vend]
+		if attr == "href" || attr == "src" {
+			out.Write(rebase(value, base))
+		} else {
+			out.Write(value)
+		}
+		if next > vend {
+			out.WriteByte(page[vend])
+		}
+		i = next
+	}
+	return i, name
+}
+
+// rebase puts the folder in front of a link that starts at the root. A
+// browser ignores the spaces before a link, so they are kept and skipped.
+func rebase(value []byte, base string) []byte {
+	off := 0
+	for off < len(value) && isSpace(value[off]) {
+		off++
+	}
+	if off >= len(value) || value[off] != '/' {
+		return value
+	}
+	if off+1 < len(value) && (value[off+1] == '/' || value[off+1] == '\\') {
+		return value // another host
+	}
+	out := make([]byte, 0, len(value)+len(base))
+	out = append(out, value[:off]...)
+	out = append(out, base...)
+	return append(out, value[off:]...)
 }
 
 // cleanBase gives the folder a leading slash and no trailing one, so the

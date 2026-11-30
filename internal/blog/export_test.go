@@ -294,6 +294,52 @@ func TestBasePath(t *testing.T) {
 	}
 }
 
+// A link in the HTML an author wrote is rewritten whatever its quotes,
+// spacing or case, and only a link: protocol-relative addresses and text that
+// merely looks like a link stay as they are.
+func TestBasePathAuthorHTML(t *testing.T) {
+	// arrange
+	page := []byte(`<a href='/single'>a</a> <a href = "/spaced">b</a> <a href=/bare>c</a>` +
+		` <A HREF="/upper">d</A> <IMG SRC='/media/x.png'> <a` + "\n" + `href="/newline">e</a>` +
+		` <a href=/>root</a> <a href='/'>root2</a> <a data-x="1" href="/after-attr">f</a>` +
+		` <a href="//cdn.example.com/p">g</a> <a href='//cdn.example.com/q'>h</a>` +
+		` <a href=//cdn.example.com/r>i</a> <a href="/\\evil.example.com">j</a>` +
+		` <a href="https://example.com/s">k</a> <a href="rel/ative">l</a>` +
+		` <img data-src="/lazy.png"> <a title="see href=&quot;/x&quot;" href="/t">m</a>` +
+		` <p>write href="/text" or src='/text2' in a link</p>` +
+		` <code>&lt;a href="/code"&gt;</code> <!-- <a href="/comment"> -->` +
+		` <script>var a = '<a href="/script">';</script><style>a[href="/css"]{}</style>` +
+		` <a href="/last">z</a>`)
+
+	// act
+	got := string(withBase(page, "/demo"))
+
+	// assert
+	for _, want := range []string{
+		`href='/demo/single'`, `href = "/demo/spaced"`, `href=/demo/bare`,
+		`HREF="/demo/upper"`, `SRC='/demo/media/x.png'`, `href="/demo/newline"`,
+		`href=/demo/>root`, `href='/demo/'>root2`, `href="/demo/after-attr"`,
+		`href="//cdn.example.com/p"`, `href='//cdn.example.com/q'`,
+		`href=//cdn.example.com/r`, `href="/\\evil.example.com"`,
+		`href="https://example.com/s"`, `href="rel/ative"`,
+		`data-src="/lazy.png"`, `href="/demo/t"`,
+		`title="see href=&quot;/x&quot;"`,
+		`write href="/text" or src='/text2' in a link`,
+		`&lt;a href="/code"&gt;`, `<!-- <a href="/comment"> -->`,
+		`'<a href="/script">'`, `a[href="/css"]{}`, `href="/demo/last"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s from\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "/demo/demo") {
+		t.Errorf("the folder was written twice:\n%s", got)
+	}
+	if again := string(withBase([]byte(got), "")); again != got {
+		t.Error("with no folder given, the page must come back as it was")
+	}
+}
+
 // The folder is tidied, whatever shape it arrives in.
 func TestCleanBase(t *testing.T) {
 	// arrange
@@ -349,6 +395,40 @@ func TestExportUnderAFolder(t *testing.T) {
 	}
 	if strings.Contains(index, `href="/static`) || strings.Contains(index, `href="/post`) {
 		t.Error("a link was left at the root")
+	}
+}
+
+// The HTML an author wrote inside a post is rewritten by a real export too,
+// whatever its quotes, spacing or case, and its protocol-relative links stay.
+func TestExportRewritesAuthorHTML(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	write(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n\n# One\n\n# Sentence\n\n"+
+		`<a href='/single'>a</a> <a href = "/spaced">b</a> <A HREF=/bare>c</A> <img SRC='/media/p.png'>`+
+		` <a href="//cdn.example.com/x">d</a> <a href=//cdn.example.com/y>e</a>`+"\n\n"+
+		"Write `href=\"/text\"` in a link.\n")
+	root := os.DirFS("../..")
+	site, err := New(Config{Posts: dir, Templates: root, Static: root, Base: "/demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+
+	// act
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	post := readFile(t, filepath.Join(out, "post", "one", "index.html"))
+
+	// assert
+	for _, want := range []string{
+		`href='/demo/single'`, `href = "/demo/spaced"`, `HREF=/demo/bare`,
+		`SRC='/demo/media/p.png'`, `href="//cdn.example.com/x"`, `href=//cdn.example.com/y`,
+		`href=&quot;/text&quot;`,
+	} {
+		if !strings.Contains(post, want) {
+			t.Errorf("the post is missing %s in\n%s", want, post)
+		}
 	}
 }
 

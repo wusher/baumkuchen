@@ -28,7 +28,9 @@ The same program can serve the site while you write.
 
 `make setup` asks where the writing lives when `./posts` does not point at a
 folder yet, and stops with the line to type when there is nobody there to ask.
-`scripts/link-posts.sh ~/blog` makes the link without a question.
+`scripts/link-posts.sh ~/blog` makes the link without a question. It replaces
+a link that points nowhere, but it never removes a regular file named `posts`:
+it stops and leaves the file as it is.
 
 ## The commands
 

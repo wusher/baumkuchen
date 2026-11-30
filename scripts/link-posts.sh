@@ -14,6 +14,12 @@ fi
 
 if [ -L "$POSTS" ]; then
   echo "posts points at $(readlink "$POSTS"), which is not there." >&2
+elif [ -e "$POSTS" ]; then
+  # a regular file (or anything else that is not a folder or a link) may be
+  # someone's work. Say so, and leave it exactly as it is.
+  echo "link-posts: $POSTS exists and is not a folder or a link; it is left as it is." >&2
+  echo "            move it away, then run this again." >&2
+  exit 1
 fi
 
 target="${1:-}"
@@ -35,6 +41,9 @@ if [ -z "$target" ] || [ ! -d "$target" ]; then
 fi
 target="$(cd "$target" && pwd -P)"         # absolute, or the link breaks later
 
-rm -f "$POSTS"                             # only ever a link, never a folder
+# only ever a link that is in the way (a dangling one), never a file or a folder
+if [ -L "$POSTS" ]; then
+  rm "$POSTS"
+fi
 ln -s "$target" "$POSTS"
 echo "posts -> $target"

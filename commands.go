@@ -731,7 +731,16 @@ func copyOut(files fs.FS, root, dir string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
-		return os.WriteFile(target, data, 0o644)
+		if err := os.WriteFile(target, data, 0o644); err != nil {
+			return err
+		}
+		// the time of the file goes with it: a post with no date of its own
+		// is dated by that time, and a bundle of a bundle must date it the
+		// same. A file carried without a time keeps the time of the copy.
+		if info, err := d.Info(); err == nil && !info.ModTime().IsZero() {
+			return os.Chtimes(target, info.ModTime(), info.ModTime())
+		}
+		return nil
 	})
 }
 

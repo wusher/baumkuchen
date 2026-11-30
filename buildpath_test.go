@@ -269,3 +269,69 @@ func TestTheSameFolderNamedTwoWaysIsTheSameFolder(t *testing.T) {
 		t.Fatalf("the code is %d, want 2 (the error stream said: %s)", code, stderr)
 	}
 }
+
+// The real command, on a folder the writer made by hand (an index and a
+// stylesheet, no manifest): --clean refuses before any change, and so does a
+// clean beside a manifest that names what no build writes.
+func TestTheCleanBuildCommandRefusesAHandWrittenSiteWithoutChangingIt(t *testing.T) {
+	// arrange
+	posts := writing(t)
+	out := t.TempDir()
+	write(t, filepath.Join(out, "index.html"), "<h1>mine</h1>")
+	if err := os.MkdirAll(filepath.Join(out, "static"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(out, "static", "original.css"), "body{}")
+	t.Chdir(t.TempDir())
+
+	// act
+	code, _, stderr := buildWith(t, "build", posts, "-o", out, "--clean")
+
+	// assert
+	if code == 0 {
+		t.Fatalf("the build with --clean must refuse (said: %s)", stderr)
+	}
+	for name, want := range map[string]string{
+		"index.html":          "<h1>mine</h1>",
+		"static/original.css": "body{}",
+	} {
+		raw, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(name)))
+		if err != nil || string(raw) != want {
+			t.Errorf("%s changed: %q, %v", name, raw, err)
+		}
+	}
+	entries, err := os.ReadDir(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Errorf("the folder holds %d entries, want the 2 the writer made", len(entries))
+	}
+}
+
+// The real command, twice: the second --clean removes the generated files of
+// the first and leaves the writer's file in the build folder.
+func TestTheCleanBuildCommandKeepsAFileTheWriterAdded(t *testing.T) {
+	// arrange
+	posts := writing(t)
+	out := t.TempDir()
+	t.Chdir(t.TempDir())
+	if code, _, stderr := buildWith(t, "build", posts, "-o", out); code != 0 {
+		t.Fatalf("the first build failed: %s", stderr)
+	}
+	write(t, filepath.Join(out, "CNAME"), "example.org")
+	write(t, filepath.Join(out, "static", "original.css"), "body{}")
+
+	// act
+	code, _, stderr := buildWith(t, "build", posts, "-o", out, "--clean")
+
+	// assert
+	if code != 0 {
+		t.Fatalf("the clean build failed: %s", stderr)
+	}
+	for _, name := range []string{"CNAME", "static/original.css"} {
+		if _, err := os.Stat(filepath.Join(out, filepath.FromSlash(name))); err != nil {
+			t.Errorf("%s of the writer was removed: %v", name, err)
+		}
+	}
+}

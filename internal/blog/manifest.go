@@ -9,6 +9,7 @@ package blog
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -23,6 +24,9 @@ const manifestName = ".baumkuchen-build"
 // The list holds one relative path on each line, in the order the files are
 // sorted, so the same build always writes the same list.
 func writeManifest(dir string, files []string) error {
+	if err := checkManifestFile(dir); err != nil {
+		return err
+	}
 	names := append([]string(nil), files...)
 	sort.Strings(names)
 	var b strings.Builder
@@ -30,7 +34,53 @@ func writeManifest(dir string, files []string) error {
 		b.WriteString(name)
 		b.WriteString("\n")
 	}
-	return os.WriteFile(filepath.Join(dir, manifestName), []byte(b.String()), 0o644)
+	// the list is written beside the manifest and moved into place, so a
+	// failed write never leaves half a list, and a write never goes through
+	// a link that took the manifest's place
+	tmp, err := os.CreateTemp(dir, manifestName+".tmp-*")
+	if err != nil {
+		return err
+	}
+	_, werr := tmp.WriteString(b.String())
+	cerr := tmp.Close()
+	if err := firstError(werr, cerr, os.Chmod(tmp.Name(), 0o644)); err != nil {
+		_ = os.Remove(tmp.Name())
+		return err
+	}
+	if err := os.Rename(tmp.Name(), filepath.Join(dir, manifestName)); err != nil {
+		_ = os.Remove(tmp.Name())
+		return err
+	}
+	return nil
+}
+
+func firstError(errs ...error) error {
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkManifestFile refuses a manifest that is not a plain file.
+//
+// A manifest that is a link could be read, or written over, as if it were a
+// file of the build while it is a file of the writer's, somewhere else. A
+// manifest that is not there is fine: it is made by the build.
+func checkManifestFile(dir string) error {
+	info, err := os.Lstat(filepath.Join(dir, manifestName))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s in %s is not a plain file: nothing was changed",
+			manifestName, dir)
+	}
+	return nil
 }
 
 // readManifest reads the list of the files a build wrote.
@@ -39,6 +89,9 @@ func writeManifest(dir string, files []string) error {
 // is refused: a list that cannot be trusted must not be used to remove
 // anything.
 func readManifest(dir string) ([]string, error) {
+	if err := checkManifestFile(dir); err != nil {
+		return nil, err
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, manifestName))
 	if err != nil {
 		return nil, err
@@ -58,10 +111,15 @@ func readManifest(dir string) ([]string, error) {
 }
 
 // checkManifestName says whether a line in the manifest names a file inside
-// the folder of the build.
+// the folder of the build that a build could have written.
 //
-// A name that is absolute, or that climbs out of the folder with "..", is
-// not a name of a file the build wrote, and is refused.
+// A name that is absolute, that climbs out of the folder with "..", or that
+// is not written in its plain form is refused. So is a name no build writes:
+// a build writes the index and the not-found page, the picture on the tab, one
+// page in a folder of its own for each post, and the files under static and
+// media. A list that names anything else (the writer's notes, the settings,
+// the manifest itself) was not made by a build, and nothing is removed on its
+// word.
 func checkManifestName(name string) error {
 	if name == "" {
 		return fmt.Errorf("the manifest names an empty file")
@@ -74,7 +132,33 @@ func checkManifestName(name string) error {
 			return fmt.Errorf("the manifest names %s, which climbs out of the build", name)
 		}
 	}
+	if strings.ContainsRune(name, 0) || path.Clean(name) != name ||
+		(filepath.Separator == '\\' && strings.Contains(name, "\\")) {
+		return fmt.Errorf("the manifest names %s, which is not a plain path", name)
+	}
+	if !isBuildFile(name) {
+		return fmt.Errorf("the manifest names %s, which no build writes", name)
+	}
 	return nil
+}
+
+// isBuildFile says whether a plain relative path is one a build writes.
+func isBuildFile(name string) bool {
+	parts := strings.Split(name, "/")
+	switch parts[0] {
+	case "static", "media":
+		return len(parts) > 1
+	case "post":
+		return len(parts) == 3 && parts[2] == "index.html" && parts[1] != ""
+	}
+	if len(parts) != 1 {
+		return false
+	}
+	switch name {
+	case "index.html", "404.html", "favicon.svg", "favicon.png", "favicon.ico":
+		return true
+	}
+	return false
 }
 
 // manifestTargets gives the files a manifest names that are there to be
@@ -118,7 +202,14 @@ func manifestTargets(dir string, names []string) ([]string, error) {
 		if missing {
 			continue
 		}
-		targets = append(targets, filepath.Join(dir, filepath.FromSlash(name)))
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		// a name that is a folder is not a file the build wrote; it is
+		// refused now, so the clean does not stop half way
+		if info, err := os.Lstat(target); err == nil && info.IsDir() {
+			return nil, fmt.Errorf("the manifest names %s, and it is a folder: "+
+				"nothing was removed", name)
+		}
+		targets = append(targets, target)
 	}
 	return targets, nil
 }

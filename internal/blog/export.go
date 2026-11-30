@@ -31,6 +31,11 @@ func (s *Site) Export(dir string) (int, error) {
 // The build leaves a manifest behind: the list of the files it wrote, so that
 // a clean can remove those files and nothing else.
 func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
+	// a manifest that is not a plain file is refused before anything is
+	// written, not after the whole site is
+	if err := checkManifestFile(dir); err != nil {
+		return 0, err
+	}
 	posts := s.store.Published()
 	if drafts {
 		posts = s.store.Index()

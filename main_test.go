@@ -1282,3 +1282,53 @@ func TestCheckNamesARepeatedDepth(t *testing.T) {
 		t.Errorf("messages = %v, want each to name its depth", got)
 	}
 }
+
+// The text of a finding names the file it is about, so two files in separate
+// folders with the same words wrong are told apart. The JSON message is not
+// changed.
+func TestCheckTextNamesTheFileOfEachFinding(t *testing.T) {
+	// arrange
+	posts := filepath.Join(t.TempDir(), "posts")
+	body := "# Same\n\n# Sentence\n\nOne.\n"
+	write(t, filepath.Join(posts, "a", "one.md"), body)
+	write(t, filepath.Join(posts, "b", "two.md"), body)
+	write(t, filepath.Join(posts, "twice.md"),
+		"# Twice\n\n# Sentence\n\nOne.\n\n# Long\n\nA.\n\n# long\n\nB.\n")
+	t.Chdir(t.TempDir())
+
+	// act
+	var text, stderr bytes.Buffer
+	code := run([]string{"check", posts}, &text, &stderr)
+	jsonCode, findings := checkFindings(t, posts)
+
+	// assert
+	if code != 0 || jsonCode != 0 {
+		t.Fatalf("the codes are %d and %d, want 0 and 0 (stderr: %s)", code, jsonCode, stderr.String())
+	}
+	lines := strings.Split(text.String(), "\n")
+	count := func(want string) int {
+		n := 0
+		for _, l := range lines {
+			if strings.HasPrefix(l, "warning: ") && strings.Contains(l, want) {
+				n++
+			}
+		}
+		return n
+	}
+	for _, file := range []string{"a/one.md", "b/two.md"} {
+		if n := count(file + ": no depth for:"); n != 1 {
+			t.Errorf("%d text line(s) name %s for the missing depths, want 1:\n%s", n, file, text.String())
+		}
+	}
+	if n := count("twice.md: twice.md:"); n != 0 {
+		t.Errorf("a repeated-depth line names its file twice:\n%s", text.String())
+	}
+	if n := count("twice.md: "); n != 2 {
+		t.Errorf("%d line(s) name twice.md, want 2 (missing depths, repeated depth):\n%s", n, text.String())
+	}
+	for _, f := range findings {
+		if m, _ := f["message"].(string); strings.HasPrefix(m, "a/one.md") || strings.HasPrefix(m, "b/two.md") {
+			t.Errorf("the JSON message was changed: %q", m)
+		}
+	}
+}

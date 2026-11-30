@@ -171,7 +171,7 @@ func TestListenErrorNamesTheAddress(t *testing.T) {
 func TestABundleFromABundle(t *testing.T) {
 	// arrange
 	site := t.TempDir()
-	write(t, filepath.Join(site, settingsName), "title: The Inside One\nposts: posts\n")
+	write(t, filepath.Join(site, settingsName), "title: The Inside One\n")
 	write(t, filepath.Join(site, "mine.md"),
 		"---\ndate: 2026-01-02\n---\n\n# Mine\n\n# Sentence\n\nA line.\n")
 	first := filepath.Join(t.TempDir(), "first")

@@ -124,6 +124,11 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 	var before, after int64
 	err = fs.WalkDir(s.media, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
+			// only the images folder itself being absent is optional; a
+			// missing entry below it is a real failure, and is named
+			if name == "." && errors.Is(err, fs.ErrNotExist) {
+				return fs.SkipAll
+			}
 			return err
 		}
 		if d.IsDir() || strings.HasPrefix(d.Name(), ".") {
@@ -131,11 +136,11 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		}
 		data, err := fs.ReadFile(s.media, name)
 		if err != nil {
-			return err
+			return fmt.Errorf("picture %s: %w", name, err)
 		}
 		src, dst, err := optimizeImageBytes(data, filepath.Join(dir, "media", filepath.FromSlash(name)))
 		if err != nil {
-			return err
+			return fmt.Errorf("picture %s: %w", name, err)
 		}
 		before += src
 		after += dst
@@ -144,7 +149,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		n++
 		return nil
 	})
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil {
 		return n, err
 	}
 	// a site with no picture is not an error: there is nothing to copy, and

@@ -671,3 +671,60 @@ func TestExportBaseWithDollarIsLiteral(t *testing.T) {
 		})
 	}
 }
+
+// A dangling picture below the images folder is an error that names it, and
+// the build does not report success after stopping at it.
+func TestExportFailsOnAMissingPictureEntry(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
+	images := filepath.Join(dir, "images")
+	if err := os.MkdirAll(images, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "nowhere.jpg"), filepath.Join(images, "a-broken.jpg")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	write(t, images, "z-good.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")
+	site := testSite(t, dir)
+
+	// act
+	_, err := site.Export(t.TempDir())
+
+	// assert
+	if err == nil {
+		t.Fatal("a picture that cannot be read must fail the build")
+	}
+	if !strings.Contains(err.Error(), "a-broken.jpg") {
+		t.Errorf("the error must name the entry, got: %v", err)
+	}
+}
+
+// Several ordinary pictures are all copied.
+func TestExportCopiesSeveralPictures(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
+	images := filepath.Join(dir, "images")
+	if err := os.MkdirAll(images, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, images, "a.jpg", "not really a picture")
+	write(t, images, "b.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")
+	write(t, images, "c.png", "not really a picture either")
+	site := testSite(t, dir)
+	out := t.TempDir()
+
+	// act
+	_, err := site.Export(out)
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.jpg", "b.svg", "c.png"} {
+		if _, err := os.Stat(filepath.Join(out, "media", name)); err != nil {
+			t.Errorf("%s was not copied: %v", name, err)
+		}
+	}
+}

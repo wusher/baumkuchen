@@ -334,13 +334,13 @@ func TestThePictureInsideABundleIsTheSameBytesAndTypeAsOnTheDisk(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer ln.Close()
-			go made.ServeOn(ln)
+			defer func() { _ = ln.Close() }()
+			go func() { _ = made.ServeOn(ln) }()
 			resp, err := http.Get("http://" + ln.Addr().String() + "/" + name)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer resp.Body.Close()
+			defer func() { _ = resp.Body.Close() }()
 			body, _ := io.ReadAll(resp.Body)
 			if string(body) != c.body {
 				t.Errorf("the bytes at the address are %q, want the ones on the disk", body)

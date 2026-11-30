@@ -2,6 +2,7 @@ package blog
 
 import (
 	"fmt"
+	"html"
 	"io/fs"
 	"net/url"
 	"regexp"
@@ -206,11 +207,54 @@ func (s *Site) dateFindings(p *Post) []Finding {
 	}}
 }
 
-// mediaRef finds the pictures a page points at.
+// markupComment, markupTag and markupAttr read the markup a post was rendered to.
+var (
+	markupComment = regexp.MustCompile(`(?s)<!--.*?-->`)
+	markupTag     = regexp.MustCompile(`<[a-zA-Z][^\s/>]*(?:"[^"]*"|'[^']*'|[^'">])*>`)
+	markupAttr    = regexp.MustCompile(`([a-zA-Z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
+)
+
+// pictureAttrs are the attributes of a tag that name a file to load.
+var pictureAttrs = map[string]bool{
+	"src": true, "srcset": true, "href": true, "poster": true, "data-src": true,
+}
+
+// mediaRefs finds the pictures a page points at.
 //
+// It reads the attributes of the tags of the page, not its text: the words of
+// a post, and the code in it, may write /media/ without pointing at anything.
 // The address must begin with /media/: a picture on another host is not ours
-// to look for, and the writing does not point at our images folder.
-var mediaRef = regexp.MustCompile(`(?:^|[\s"'=(])/media/([^"'\s)]+)`)
+// to look for, and the writing does not point at our images folder. The
+// escapes of the markup are read back before the address is judged.
+func mediaRefs(h string) []string {
+	var out []string
+	h = markupComment.ReplaceAllString(h, "")
+	for _, tag := range markupTag.FindAllString(h, -1) {
+		for _, m := range markupAttr.FindAllStringSubmatch(tag, -1) {
+			name := strings.ToLower(m[1])
+			if !pictureAttrs[name] {
+				continue
+			}
+			value := m[2] + m[3] + m[4]
+			value = html.UnescapeString(value)
+			candidates := []string{value}
+			if name == "srcset" {
+				candidates = nil
+				for _, c := range strings.Split(value, ",") {
+					if f := strings.Fields(c); len(f) > 0 {
+						candidates = append(candidates, f[0])
+					}
+				}
+			}
+			for _, c := range candidates {
+				if rest, ok := strings.CutPrefix(strings.TrimSpace(c), "/media/"); ok && rest != "" {
+					out = append(out, rest)
+				}
+			}
+		}
+	}
+	return out
+}
 
 // pictureName gives the name of the picture, as the file is named on disk.
 //
@@ -237,8 +281,8 @@ func (s *Site) pictureFindings() []Finding {
 	seen := map[string]bool{}
 	for _, p := range s.store.Index() {
 		for _, level := range p.Levels {
-			for _, m := range mediaRef.FindAllStringSubmatch(string(level.HTML), -1) {
-				name := pictureName(m[1])
+			for _, ref := range mediaRefs(string(level.HTML)) {
+				name := pictureName(ref)
 				key := p.Slug + "\x00" + name
 				if seen[key] {
 					continue

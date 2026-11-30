@@ -312,7 +312,14 @@ func readArgs(argv []string) (*commandLine, error) {
 						return nil, usagef("unknown flag %s", "-"+letter)
 					}
 					if !def.arg {
-						flags = append(flags, given{name: def.name, value: "true"})
+						// a value written after the group belongs to its
+						// last letter, as it does for a flag that takes one;
+						// it is checked below like any other switch value
+						switchValue := "true"
+						if hasValue && j == len(name)-1 {
+							switchValue = value
+						}
+						flags = append(flags, given{name: def.name, value: switchValue})
 						continue
 					}
 					if j < len(name)-1 {

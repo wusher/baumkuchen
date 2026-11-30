@@ -1,9 +1,7 @@
 {{define "card"}}
   <li class="card">
-    <a href="{{postPath .Slug}}">
-      <h2>{{.Title}}</h2>
-      {{if not .Pinned}}{{with .Lead}}<div class="lead">{{.}}</div>{{end}}{{end}}
-    </a>
+    <h2><a href="{{postPath .Slug}}">{{.Title}}</a></h2>
+    {{if not .Pinned}}{{with .Lead}}<div class="lead">{{.}}</div>{{end}}{{end}}
     {{if or .Draft (not .Pinned)}}
     <p class="meta">
       {{if .Draft}}<span class="draft">draft</span>{{end}}

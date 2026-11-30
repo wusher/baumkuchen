@@ -223,7 +223,7 @@ footer.site p { margin: 0; color: var(--muted); font: 400 .85rem/1.5 var(--sans)
   font: 500 .92rem/1.5 var(--sans); letter-spacing: .04em;
   color: var(--ink-2); margin: 0;
 }
-.feed.pinned .card a:hover h2 { color: var(--accent); }
+.feed.pinned .card:hover h2 { color: var(--accent); }
 .feed.pinned .card .meta { margin: 0; }
 
 /* the room the label over the posts used to take */
@@ -237,28 +237,34 @@ footer.site p { margin: 0; color: var(--muted); font: 400 .85rem/1.5 var(--sans)
   border: 0; border-top: 1px solid var(--rule);
   margin: 1.4rem 0 0;
 }
-.card { padding: 1.9rem 0; }
-.card a { display: block; text-decoration: none; }
+.card { padding: 1.9rem 0; position: relative; }
+.card a { text-decoration: none; color: inherit; }
+/* the whole card is the link to the post: the title link stretches over it.
+   A link written in the lead sits above that, so it stays its own link; the
+   two never nest. */
+.card h2 a::after { content: ""; position: absolute; inset: 0; }
+.card .lead a { position: relative; z-index: 1; text-decoration: underline; }
+.card .lead a:hover { color: var(--accent); }
 /* the sentence depth stands under the title: the shortest version of the
    post is its own preview. It is held to three lines, so the feed stays a
    feed and the post keeps the rest. */
-.card a .lead {
+.card .lead {
   margin: .5rem 0 0; color: var(--muted);
   font-size: .98rem; line-height: 1.62;
   display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 3; overflow: hidden;
 }
-.card a .lead p { margin: 0; }
+.card .lead p { margin: 0; }
 .card h2 {
   font-size: 1.42rem; margin: 0;
   transition: color .25s var(--ease);
 }
-.card a:hover h2 { color: var(--accent); }
+.card:hover h2 { color: var(--accent); }
 .card .lead, .card .empty { margin: 0; color: var(--muted); }
 /* a lead that is a quotation keeps the card flat: no rule, no extra space */
 .card .lead blockquote { margin: 0; padding: 0; border: 0; font-style: italic; }
 /* a lead that was centred on its page lines up with the other cards here */
-.card a .lead .center { text-align: left; }
+.card .lead .center { text-align: left; }
 .card .lead blockquote p + p { margin-top: .35rem; font-style: normal; font-size: .92em; }
 .meta {
   display: flex; flex-wrap: wrap; gap: .9rem; margin: .85rem 0 0;

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/wusher/baumkuchen/internal/blog"
 	"github.com/wusher/baumkuchen/internal/bundle"
@@ -234,5 +235,119 @@ func TestTheBundleRefusesAMissingPicture(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Error("the bundle was written even though the picture was not there")
+	}
+}
+
+// undatedFolder makes a folder of three posts: two with no date of their own
+// and one with a date. The names run a, b, c, but the dates do not: the newest
+// is b, then c, then a, so the order by name is not the order by date.
+func undatedFolder(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	body := func(title string) string {
+		return "# " + title + "\n\n# Sentence\n\nA line.\n"
+	}
+	write(t, filepath.Join(dir, "a-first.md"), body("First"))
+	write(t, filepath.Join(dir, "b-second.md"), body("Second"))
+	write(t, filepath.Join(dir, "c-dated.md"), "---\ndate: 2026-04-10\n---\n\n"+body("Dated"))
+	for name, day := range map[string]time.Time{
+		"a-first.md":  time.Date(2026, 3, 5, 12, 0, 0, 0, time.UTC),
+		"b-second.md": time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC),
+	} {
+		if err := os.Chtimes(filepath.Join(dir, name), day, day); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// siteFrom writes the static site of a set of content and gives the index
+// page and the three post pages.
+func siteFrom(t *testing.T, src content.Source) map[string]string {
+	t.Helper()
+	made, err := blog.New(blog.Config{
+		Content:   src,
+		Templates: fs.FS(templateFiles),
+		Static:    fs.FS(staticFiles),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if _, err := made.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	pages := map[string]string{}
+	for _, name := range []string{
+		"index.html",
+		filepath.Join("post", "a-first", "index.html"),
+		filepath.Join("post", "b-second", "index.html"),
+		filepath.Join("post", "c-dated", "index.html"),
+	} {
+		raw, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages[name] = string(raw)
+	}
+	return pages
+}
+
+// A post with no date of its own is dated by the time of its file. The date
+// and the place on the index must be the same read from the folder, from a
+// bundle of the folder and from a bundle of that bundle.
+func TestUndatedPostsKeepTheirFileTimeInsideTheBundle(t *testing.T) {
+	// arrange
+	folder := undatedFolder(t)
+	exe := filepath.Join(t.TempDir(), "program")
+	write(t, exe, "the program itself\n")
+	first := filepath.Join(t.TempDir(), "first")
+	second := filepath.Join(t.TempDir(), "second")
+
+	// act
+	disk := siteFrom(t, content.NewDir(folder))
+	if _, err := bundle.Write(exe, first, folder); err != nil {
+		t.Fatal(err)
+	}
+	files, ok, err := bundle.Open(first)
+	if err != nil || !ok {
+		t.Fatalf("the bundle does not open: %v %v", ok, err)
+	}
+	bundled := siteFrom(t, content.NewFS(files, bundle.Root))
+	// a bundle of the bundle: the posts come out into a folder and go in again
+	again := t.TempDir()
+	if err := copyOut(files, bundle.Root, again); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bundle.Write(exe, second, again); err != nil {
+		t.Fatal(err)
+	}
+	files2, ok, err := bundle.Open(second)
+	if err != nil || !ok {
+		t.Fatalf("the second bundle does not open: %v %v", ok, err)
+	}
+	rebundled := siteFrom(t, content.NewFS(files2, bundle.Root))
+
+	// assert: the dates are the ones of the files, and the index runs by date
+	for name, want := range map[string]string{
+		filepath.Join("post", "a-first", "index.html"):  "5 Mar 2026",
+		filepath.Join("post", "b-second", "index.html"): "20 May 2026",
+		filepath.Join("post", "c-dated", "index.html"):  "10 Apr 2026",
+	} {
+		if !strings.Contains(disk[name], want) {
+			t.Fatalf("the folder page %s does not show %q", name, want)
+		}
+	}
+	index := disk["index.html"]
+	b, c, a := strings.Index(index, "b-second"), strings.Index(index, "c-dated"), strings.Index(index, "a-first")
+	if b < 0 || c < 0 || a < 0 || !(b < c && c < a) {
+		t.Fatalf("the index of the folder is not in order of date: b=%d c=%d a=%d", b, c, a)
+	}
+	for label, got := range map[string]map[string]string{"bundle": bundled, "bundle of a bundle": rebundled} {
+		for name, want := range disk {
+			if got[name] != want {
+				t.Errorf("%s: %s is not the page the folder gives", label, name)
+			}
+		}
 	}
 }

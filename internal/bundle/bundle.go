@@ -33,9 +33,9 @@ const Root = "content"
 // Write copies the program at exe to out, with the content in dir inside it,
 // and gives the number of files it put in.
 //
-// The zip is written the same way every time: the files in order, with the
-// same times on them, so the same program and the same content give the same
-// file twice.
+// The zip is written the same way every time: the files in order, each with
+// the time of its file, so the same program and the same content give the
+// same file twice.
 func Write(exe, out, dir string) (int, error) {
 	return WriteWith(exe, out, dir, nil)
 }
@@ -175,6 +175,13 @@ func addContent(zw *zip.Writer, dir string, extra map[string][]byte) (int, error
 		}
 		head := &zip.FileHeader{Name: name, Method: zip.Deflate}
 		head.SetMode(0o644)
+		// a post with no date of its own is dated by the time of its file,
+		// so the time travels inside the zip: without it the post comes out
+		// of the bundle with no date at all. The time is the one of the
+		// file, so the same files still give the same bundle twice.
+		if info, err := os.Stat(file); err == nil {
+			head.Modified = info.ModTime().UTC()
+		}
 		w, err := zw.CreateHeader(head)
 		if err != nil {
 			return n, err

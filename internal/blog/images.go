@@ -5,6 +5,8 @@ package blog
 
 import (
 	"bytes"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -72,7 +74,13 @@ func optimizeImageBytes(data []byte, to string) (int64, int64, error) {
 
 // shrinkBytes reads a picture from its bytes, scales it down to the limit, and
 // encodes it again in the format it came in.
+//
+// An animated PNG is left alone: decoding it keeps only the first frame, so
+// writing it again would throw the animation away.
 func shrinkBytes(data []byte) ([]byte, error) {
+	if isAnimatedPNG(data) {
+		return nil, errors.New("an animated PNG is copied as it is, so its frames are kept")
+	}
 	img, format, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -109,4 +117,30 @@ func scaleDown(img image.Image, max int) image.Image {
 	dst := image.NewRGBA(image.Rect(0, 0, max, h))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
 	return dst
+}
+
+// isAnimatedPNG says whether data is a PNG that holds an animation: it has an
+// animation control chunk (acTL) ahead of its first image data. It walks the
+// chunks by their lengths, and stops at the first image data, at the end, or
+// at a chunk that does not fit.
+func isAnimatedPNG(data []byte) bool {
+	const signature = "\x89PNG\r\n\x1a\n"
+	if !bytes.HasPrefix(data, []byte(signature)) {
+		return false
+	}
+	rest := data[len(signature):]
+	for len(rest) >= 12 {
+		n := uint64(binary.BigEndian.Uint32(rest[:4]))
+		if n+12 > uint64(len(rest)) {
+			return false
+		}
+		switch string(rest[4:8]) {
+		case "acTL":
+			return true
+		case "IDAT", "IEND":
+			return false
+		}
+		rest = rest[n+12:]
+	}
+	return false
 }

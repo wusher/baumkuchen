@@ -2,6 +2,8 @@ package blog
 
 import (
 	"bytes"
+	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -251,5 +253,119 @@ func TestExportOptimizesTheMedia(t *testing.T) {
 	}
 	if size(t, from) == 0 {
 		t.Error("the build changed the source picture; it must only write to the build folder")
+	}
+}
+
+// pngChunks splits a PNG into its chunks, as type and data.
+func pngChunks(t *testing.T, b []byte) (types []string, datas [][]byte) {
+	t.Helper()
+	rest := b[8:]
+	for len(rest) >= 12 {
+		n := int(binary.BigEndian.Uint32(rest[:4]))
+		types = append(types, string(rest[4:8]))
+		datas = append(datas, rest[8:8+n])
+		rest = rest[12+n:]
+	}
+	return types, datas
+}
+
+func pngChunk(typ string, data []byte) []byte {
+	out := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
+	out = append(out, typ...)
+	out = append(out, data...)
+	return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(append([]byte(typ), data...)))
+}
+
+// solidPNG encodes a picture of one colour.
+func solidPNG(t *testing.T, w, h int, c color.RGBA) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = c.R, c.G, c.B, c.A
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// animatedPNG builds a two-frame animated PNG: red, then blue, forever.
+func animatedPNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	red := solidPNG(t, w, h, color.RGBA{R: 255, A: 255})
+	blue := solidPNG(t, w, h, color.RGBA{B: 255, A: 255})
+	_, redData := pngChunks(t, red)
+	_, blueData := pngChunks(t, blue)
+	u32 := func(vs ...uint32) []byte {
+		var out []byte
+		for _, v := range vs {
+			out = binary.BigEndian.AppendUint32(out, v)
+		}
+		return out
+	}
+	fctl := func(seq uint32) []byte {
+		d := u32(seq, uint32(w), uint32(h), 0, 0)
+		return append(d, 0, 10, 0, 100, 0, 0) // 10/100 s per frame, no dispose, no blend
+	}
+	out := []byte("\x89PNG\r\n\x1a\n")
+	out = append(out, pngChunk("IHDR", redData[0])...)
+	out = append(out, pngChunk("acTL", u32(2, 0))...) // two frames, loop forever
+	out = append(out, pngChunk("fcTL", fctl(0))...)
+	out = append(out, pngChunk("IDAT", redData[1])...)
+	out = append(out, pngChunk("fcTL", fctl(1))...)
+	out = append(out, pngChunk("fdAT", append(u32(2), blueData[1]...))...)
+	out = append(out, pngChunk("IEND", nil)...)
+	return out
+}
+
+// An animated PNG comes out of the export with both frames, their timing and
+// its loop count, not as its first frame alone.
+func TestExportKeepsTheFramesOfAnAnimatedPNG(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
+	images := filepath.Join(dir, "images")
+	if err := os.MkdirAll(images, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// wide enough that a re-encode of one frame would be smaller and win
+	source := animatedPNG(t, 2400, 1200)
+	if err := os.WriteFile(filepath.Join(images, "spin.png"), source, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	site := testSite(t, dir)
+	out := t.TempDir()
+
+	// act
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+
+	// assert
+	built, err := os.ReadFile(filepath.Join(out, "media", "spin.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	types, datas := pngChunks(t, built)
+	count := func(typ string) int {
+		n := 0
+		for _, got := range types {
+			if got == typ {
+				n++
+			}
+		}
+		return n
+	}
+	if count("acTL") != 1 || count("fcTL") != 2 || count("fdAT") != 1 {
+		t.Errorf("the animation lost frames: chunks are %v", types)
+	}
+	for i, typ := range types {
+		if typ == "acTL" && (binary.BigEndian.Uint32(datas[i][:4]) != 2 || binary.BigEndian.Uint32(datas[i][4:]) != 0) {
+			t.Error("the frame count or the loop count changed")
+		}
+	}
+	if !bytes.Equal(built, source) {
+		t.Error("the animated PNG must be copied as it is: its frames and timing are in the bytes")
 	}
 }

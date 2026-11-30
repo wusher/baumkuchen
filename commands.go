@@ -354,6 +354,30 @@ func (w *work) outFolder(set *settings) string {
 	return blog.Defaults().Dist
 }
 
+// checkNamedOut refuses a folder the settings name that a clean must never
+// reach: the root of the disk, the home folder, or the folder the settings
+// file is in. The old Makefile made the same refusal for DIST.
+func checkNamedOut(out, settingsDir string) error {
+	o, err := resolvePath(out)
+	if err != nil {
+		return err
+	}
+	bad := []string{string(filepath.Separator)}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		bad = append(bad, home)
+	}
+	if settingsDir != "" {
+		bad = append(bad, settingsDir)
+	}
+	for _, b := range bad {
+		if r, err := resolvePath(b); err == nil && r == o {
+			return usagef("refusing to clean %s: the settings name it as the folder "+
+				"for the site, and it is not a build folder", o)
+		}
+	}
+	return nil
+}
+
 // serve answers on an address until it cannot.
 func (w *work) serve() error {
 	set, err := w.settings()
@@ -518,6 +542,11 @@ func (w *work) build() error {
 		return err
 	}
 	out := w.outFolder(set)
+	if _, flagged := w.cmd.text("out"); !flagged {
+		if err := checkNamedOut(out, set.dir); err != nil {
+			return err
+		}
+	}
 	posts, inside, err := w.postsFolder(set)
 	if err != nil {
 		return err

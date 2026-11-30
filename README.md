@@ -467,7 +467,8 @@ the post does not carry — the post still opens at the nearest one it has.
 ## The build of the site
 
     make export             # into ./dist, from the folder in the settings
-    make export DIST=out    # somewhere else
+    make export DIST=out    # somewhere else, from where you stand
+    make export CONFIG=sites/demo/baumkuchen.yml    # into the folder that file names
     ./build/baumkuchen build ~/blog -o out    # from any folder
 
 It writes the URLs the server already answers on, so nothing changes when you

@@ -1,9 +1,12 @@
 BINARY := baumkuchen
 CONFIG ?= baumkuchen.yml
-# every setting lives in $(CONFIG); these read it, so there is one place to
-# change a folder or a name. Give one on the command line to override it:
+# every setting lives in $(CONFIG), so there is one place to change a folder or
+# a name. The program reads the file and makes a folder in it relative to the
+# file, so DIST stays empty here and the program gives the folder. Give one on
+# the command line to override it, relative to where you stand:
 #   make export DIST=out
-DIST   ?= $(shell awk '$$1=="dist:" {print $$2}' $(CONFIG))
+DIST   ?=
+export DIST
 POSTS  ?= $(shell awk '$$1=="posts:" {print $$2}' $(CONFIG))
 
 # where the finished programs are written, and where the posts come from when
@@ -95,11 +98,11 @@ cover: ## Run the tests and report what they cover
 	@echo "for the lines themselves: go test ./... -coverprofile=.cover.out && go tool cover -html=.cover.out"
 	@rm -f .cover.out .pkg.out
 
-export: ## Build the static site into ./$(DIST), with no draft in it
-	@case "$(DIST)" in ""|/|.|..|"$$HOME"|"$$HOME"/) \
-		echo "export: refusing to clean '$(DIST)'"; exit 1;; esac
+export: ## Build the static site into the folder $(CONFIG) names, or DIST, with no draft
+	@if [ -n "$$DIST" ]; then case "$$DIST" in /|.|..|"$$HOME"|"$$HOME"/) \
+		echo "export: refusing to clean '$$DIST'"; exit 1;; esac; fi
 	@$(MAKE) --no-print-directory release
-	$(BUILD)/$(BINARY) build --config $(CONFIG) --out $(DIST) --clean
+	$(BUILD)/$(BINARY) build --config "$(CONFIG)" $${DIST:+--out "$$DIST"} --clean
 
 verify: ## Say what is wrong with the posts, and stop on an error
 	go run . check --config $(CONFIG) --strict

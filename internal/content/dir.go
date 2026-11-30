@@ -49,8 +49,8 @@ func (d *Dir) resolved() string {
 
 // List gives every markdown file under the folder, in order.
 //
-// The pictures folder is stepped over, and so is anything hidden: a folder a
-// person cannot see is not one they meant to publish from.
+// The pictures folder is stepped over, and so is anything hidden, a folder or
+// a file: what a person cannot see is not what they meant to publish.
 func (d *Dir) List() ([]string, error) {
 	var out []string
 	root := d.resolved()
@@ -68,7 +68,7 @@ func (d *Dir) List() ([]string, error) {
 			}
 			return nil
 		}
-		if strings.EqualFold(filepath.Ext(name), ".md") {
+		if strings.EqualFold(filepath.Ext(name), ".md") && !strings.HasPrefix(name, ".") {
 			rel, err := filepath.Rel(root, path)
 			if err != nil {
 				return err

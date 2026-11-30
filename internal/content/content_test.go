@@ -210,3 +210,36 @@ func readFile(files fs.FS, name string) ([]byte, error) {
 	defer func() { _ = f.Close() }()
 	return io.ReadAll(f)
 }
+
+// A hidden markdown file is not content, at the top or in a folder: the disk
+// and the set of files give the same list, and agree with what a bundle keeps.
+func TestHiddenMarkdownFilesAreSteppedOver(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	write(t, dir, "one.md", "# One\n")
+	write(t, dir, ".draft.md", "# Hidden at the top\n")
+	write(t, dir, filepath.Join("posts", "two.md"), "# Two\n")
+	write(t, dir, filepath.Join("posts", ".draft.md"), "# Hidden in a folder\n")
+	files := fstest.MapFS{
+		"content/one.md":          {Data: []byte("# One\n")},
+		"content/.draft.md":       {Data: []byte("# Hidden at the top\n")},
+		"content/posts/two.md":    {Data: []byte("# Two\n")},
+		"content/posts/.draft.md": {Data: []byte("# Hidden in a folder\n")},
+	}
+
+	// act
+	onDisk, diskErr := NewDir(dir).List()
+	inSet, setErr := NewFS(files, "content").List()
+
+	// assert
+	if diskErr != nil || setErr != nil {
+		t.Fatal(diskErr, setErr)
+	}
+	want := "one.md,posts/two.md"
+	if got := strings.Join(onDisk, ","); got != want {
+		t.Errorf("disk list = %v, want [%s]", onDisk, want)
+	}
+	if got := strings.Join(inSet, ","); got != want {
+		t.Errorf("file set list = %v, want [%s]", inSet, want)
+	}
+}

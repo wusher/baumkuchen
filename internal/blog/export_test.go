@@ -627,3 +627,47 @@ func TestExportRefusesADraftPageItDidNotWrite(t *testing.T) {
 		t.Error("the refused build wrote files")
 	}
 }
+
+// A folder name is text. A $ in it is a $, not the start of a replacement:
+// /$news and /$1 reach the page exactly as written, and nothing is expanded.
+func TestExportBaseWithDollarIsLiteral(t *testing.T) {
+	for _, base := range []string{"/$news", "/$1"} {
+		t.Run(base, func(t *testing.T) {
+			// arrange
+			dir := t.TempDir()
+			write(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n\n# One\n\n# Sentence\n\n"+
+				`<a href="https://example.com/x">out</a> <a href="//cdn.example.com/y">cdn</a> <a href="rel/z">rel</a>`+"\n")
+			root := os.DirFS("../..")
+			site, err := New(Config{Posts: dir, Templates: root, Static: root, Base: base})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := t.TempDir()
+
+			// act
+			if _, err := site.Export(out); err != nil {
+				t.Fatal(err)
+			}
+			index := readFile(t, filepath.Join(out, "index.html"))
+			post := readFile(t, filepath.Join(out, "post", "one", "index.html"))
+
+			// assert
+			for _, want := range []string{
+				`href="` + base + `/static/style.css"`, // stylesheet
+				`href="` + base + `/post/one"`,         // post link
+			} {
+				if !strings.Contains(index, want) {
+					t.Errorf("the index is missing %s in\n%s", want, index)
+				}
+			}
+			if !strings.Contains(post, `href="`+base+`/"`) { // root link
+				t.Errorf("the post is missing the root link %s/ in\n%s", base, post)
+			}
+			for _, want := range []string{`href="https://example.com/x"`, `href="//cdn.example.com/y"`, `href="rel/z"`} {
+				if !strings.Contains(post, want) {
+					t.Errorf("the post changed %s in\n%s", want, post)
+				}
+			}
+		})
+	}
+}

@@ -53,7 +53,12 @@ func WriteWith(exe, out, dir string, extra map[string][]byte) (int, error) {
 	program = StripBytes(program)
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	n, err := addContent(zw, dir, extra)
+	// the file being written may sit inside the folder it reads, as in
+	// `bundle site -o site/posts/bin`: the last bundle must not go inside the
+	// next one. It is known by what it is, not by the name it was reached by,
+	// so a link to the folder or to the file does not hide it.
+	made, _ := os.Stat(out)
+	n, err := addContent(zw, dir, extra, made)
 	if err != nil {
 		return 0, err
 	}
@@ -150,7 +155,7 @@ func StripBytes(whole []byte) []byte {
 // A file that is also given beside the content is left out: the one given
 // beside it is the one that is wanted, and two files of one name in a zip is
 // a thing to read twice.
-func addContent(zw *zip.Writer, dir string, extra map[string][]byte) (int, error) {
+func addContent(zw *zip.Writer, dir string, extra map[string][]byte, skip os.FileInfo) (int, error) {
 	// the folder is often itself a link; start at the real one
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = resolved
@@ -168,6 +173,11 @@ func addContent(zw *zip.Writer, dir string, extra map[string][]byte) (int, error
 		name := Root + "/" + filepath.ToSlash(rel)
 		if _, taken := extra[name]; taken {
 			continue
+		}
+		if skip != nil {
+			if info, err := os.Stat(file); err == nil && os.SameFile(info, skip) {
+				continue
+			}
 		}
 		data, err := os.ReadFile(file)
 		if err != nil {

@@ -380,3 +380,62 @@ func TestTheBundleNamesALinkItCannotCarry(t *testing.T) {
 		})
 	}
 }
+
+// A bundle written inside the folder it reads must not carry the bundle
+// before it: two runs over a folder, reached by a link, give the same file.
+func TestWriteInsideItsOwnFolderDoesNotCarryTheLastBundle(t *testing.T) {
+	// arrange
+	root := t.TempDir()
+	program := write(t, root, "baumkuchen", "the program itself\n")
+	real := filepath.Join(root, "real")
+	write(t, real, "one.md", "# One\n")
+	write(t, real, filepath.Join("posts", "two.md"), "# Two\n")
+	link := filepath.Join(root, "site")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(link, "posts", "bin")
+	byRealPath := filepath.Join(real, "posts", "bin")
+
+	// act
+	n1, err := Write(program, out, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n2, err := Write(program, out, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a third run that names the same file by its real path
+	n3, err := Write(program, byRealPath, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	third, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// assert
+	if n1 != 2 || n2 != 2 || n3 != 2 {
+		t.Errorf("%d, %d and %d file(s) went in, want 2 each time", n1, n2, n3)
+	}
+	if string(first) != string(second) || string(first) != string(third) {
+		t.Errorf("the bundle changed between runs: %d, %d and %d bytes", len(first), len(second), len(third))
+	}
+	files, ok, err := Open(out)
+	if err != nil || !ok {
+		t.Fatalf("open: ok=%v err=%v", ok, err)
+	}
+	if _, err := fs.Stat(files, Root+"/posts/bin"); err == nil {
+		t.Error("the last bundle is inside the next one")
+	}
+}

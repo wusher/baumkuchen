@@ -340,7 +340,7 @@ func TestUndatedPostsKeepTheirFileTimeInsideTheBundle(t *testing.T) {
 	}
 	index := disk["index.html"]
 	b, c, a := strings.Index(index, "b-second"), strings.Index(index, "c-dated"), strings.Index(index, "a-first")
-	if b < 0 || c < 0 || a < 0 || !(b < c && c < a) {
+	if b < 0 || c < 0 || a < 0 || (b >= c || c >= a) {
 		t.Fatalf("the index of the folder is not in order of date: b=%d c=%d a=%d", b, c, a)
 	}
 	for label, got := range map[string]map[string]string{"bundle": bundled, "bundle of a bundle": rebundled} {

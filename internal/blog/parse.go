@@ -66,12 +66,52 @@ var md = goldmark.New(
 )
 
 var (
-	fenceRe    = regexp.MustCompile("^\\s{0,3}(```|~~~)")
+	fenceRe    = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
 	nonWord    = regexp.MustCompile(`[^a-z0-9]+`)
 	centerOpen = regexp.MustCompile(`(?i)^:::[ \t]*center[ \t]*$`)
 	blockClose = regexp.MustCompile(`^:::[ \t]*$`)
 	arrowLine  = regexp.MustCompile(`^->([ \t]|$)`)
 )
+
+// fence follows the code fences of a markdown text, line by line. A fence opens
+// with three or more of one character, and only a line of that same character,
+// at least as long and with nothing after it, closes it. So a long fence can
+// hold a shorter one, or one of the other character, as plain text.
+type fence struct {
+	char   byte
+	size   int
+	inside bool
+}
+
+// next reports whether line is inside a code fence, a fence line included.
+func (f *fence) next(line string) bool {
+	m := fenceRe.FindStringSubmatch(strings.TrimSuffix(line, "\r"))
+	if m == nil {
+		return f.inside
+	}
+	run, rest := m[1], m[2]
+	if f.inside {
+		if run[0] == f.char && len(run) >= f.size && strings.TrimSpace(rest) == "" {
+			f.inside = false
+		}
+		return true
+	}
+	if run[0] == '`' && strings.Contains(rest, "`") {
+		return false // a backtick run with another backtick after it is code in a line
+	}
+	f.char, f.size, f.inside = run[0], len(run), true
+	return true
+}
+
+// isMarker reports whether line is a heading of one #, up to three spaces in.
+// Four spaces make it indented code, which is text.
+func isMarker(line string) (string, bool) {
+	t := strings.TrimLeft(line, " ")
+	if len(line)-len(t) > 3 || !strings.HasPrefix(t, "# ") {
+		return "", false
+	}
+	return strings.TrimSpace(strings.TrimPrefix(t, "# ")), true
+}
 
 func normalizeHead(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
@@ -103,41 +143,39 @@ func normalizeHead(s string) string {
 func expandBlocks(src string) string {
 	lines := strings.Split(src, "\n")
 	out := make([]string, 0, len(lines)+4)
-	inFence, open, arrow := false, false, false
+	var fc fence
+	open, arrow := false, false
 	for _, line := range lines {
-		if fenceRe.MatchString(line) {
-			inFence = !inFence
+		if fc.next(line) {
 			out = append(out, line)
 			continue
 		}
-		if !inFence {
-			t := strings.TrimSpace(line)
-			// a run of arrow lines, which ends at the first line without one,
-			// the way a quotation ends at a blank line
-			if !open {
-				if arrowLine.MatchString(t) {
-					if !arrow {
-						out = append(out, `<div class="center">`, "")
-						arrow = true
-					}
-					out = append(out, strings.TrimSpace(arrowLine.ReplaceAllString(t, "")))
-					continue
+		t := strings.TrimSpace(line)
+		// a run of arrow lines, which ends at the first line without one,
+		// the way a quotation ends at a blank line
+		if !open {
+			if arrowLine.MatchString(t) {
+				if !arrow {
+					out = append(out, `<div class="center">`, "")
+					arrow = true
 				}
-				if arrow {
-					out = append(out, "", "</div>")
-					arrow = false
-				}
-			}
-			if !open && centerOpen.MatchString(t) {
-				out = append(out, `<div class="center">`, "")
-				open = true
+				out = append(out, strings.TrimSpace(arrowLine.ReplaceAllString(t, "")))
 				continue
 			}
-			if open && blockClose.MatchString(t) {
+			if arrow {
 				out = append(out, "", "</div>")
-				open = false
-				continue
+				arrow = false
 			}
+		}
+		if !open && centerOpen.MatchString(t) {
+			out = append(out, `<div class="center">`, "")
+			open = true
+			continue
+		}
+		if open && blockClose.MatchString(t) {
+			out = append(out, "", "</div>")
+			open = false
+			continue
 		}
 		out = append(out, line)
 	}
@@ -315,17 +353,13 @@ func parsePost(src content.Source, file string) (*Post, error) {
 
 	var secs []section
 	var cur *section
-	inFence := false
+	var fc fence
 	for _, line := range strings.Split(body, "\n") {
-		if fenceRe.MatchString(line) {
-			inFence = !inFence
-		}
-		if !inFence {
+		if !fc.next(line) {
 			// Every heading of one # is a marker: the first one is the title,
 			// and each one after it names a depth. A heading of two # or more
 			// is ordinary text inside the depth it sits in.
-			if t := strings.TrimSpace(line); strings.HasPrefix(t, "# ") {
-				name := strings.TrimSpace(strings.TrimPrefix(t, "# "))
+			if name, ok := isMarker(line); ok {
 				if p.Title == "" {
 					p.Title = name
 					continue

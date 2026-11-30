@@ -436,7 +436,13 @@
 
   /* whole steps for the keyboard, whatever the slider allows the mouse */
   /* one move, from wherever it was asked for: a key, or one of the two steps */
+  /* While a picture is open full screen the lightbox owns the keyboard: the
+     depth, the address and the saved choice stay as they are. */
+  var lightboxOpen = function () {
+    return document.documentElement.classList.contains('lb-open');
+  };
   var moveTo = function (to) {
+    if (lightboxOpen()) return;
     to = Math.max(0, Math.min(last, to));
     if (to === cur) return;
     go(to);
@@ -462,6 +468,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (lightboxOpen()) return;
     var t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     e.preventDefault();

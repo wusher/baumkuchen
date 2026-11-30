@@ -30,3 +30,25 @@ func TestThePictureButtonsAreNamedForWhatTheyShow(t *testing.T) {
 		}
 	}
 }
+
+// While a picture is open full screen, the arrow keys must not change the
+// reading depth under it. The rendered-browser check is scripts/lightbox-browser.mjs;
+// this test keeps the guard in the source.
+func TestTheDepthKeysWaitWhileThePictureIsOpen(t *testing.T) {
+	b, err := os.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	for _, want := range []string{
+		"document.documentElement.classList.contains('lb-open')",
+		"if (lightboxOpen()) return;",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("static/app.js lacks %q", want)
+		}
+	}
+	if strings.Count(js, "if (lightboxOpen()) return;") < 2 {
+		t.Error("both the arrow-key handler and moveTo must stand back while the picture is open")
+	}
+}

@@ -524,3 +524,106 @@ func staticHost(dir, base string) http.Handler {
 		http.ServeFile(w, r, file)
 	})
 }
+
+// draftSite builds a site with one post, "hello", written with the front
+// matter given.
+func draftSite(t *testing.T, posts, front string) *Site {
+	t.Helper()
+	postFile(t, posts, "hello.md", front, "Hello")
+	return testSite(t, posts)
+}
+
+func pageExists(out, slug string) bool {
+	_, err := os.Stat(filepath.Join(out, "post", slug, "index.html"))
+	return err == nil
+}
+
+// A post that was published and is a draft now must not stay in the build.
+func TestExportRemovesThePageOfAPostThatBecameADraft(t *testing.T) {
+	// arrange
+	posts, out := t.TempDir(), t.TempDir()
+	if _, err := draftSite(t, posts, "---\ndate: 2026-01-02\n---\n").Export(out); err != nil {
+		t.Fatal(err)
+	}
+	if !pageExists(out, "hello") {
+		t.Fatal("the post was not published")
+	}
+	write(t, out, "notes.txt", "the writer's own")
+	if err := os.MkdirAll(filepath.Join(out, "post", "hello"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(out, "post", "hello"), "extra.txt", "the writer's own, beside the page")
+
+	// act
+	_, err := draftSite(t, posts, "---\ndate: 2026-01-02\ndraft: true\n---\n").Export(out)
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pageExists(out, "hello") {
+		t.Error("the page of the draft is still in the build")
+	}
+	for _, keep := range []string{"notes.txt", "post/hello/extra.txt", "index.html"} {
+		if _, err := os.Stat(filepath.Join(out, filepath.FromSlash(keep))); err != nil {
+			t.Errorf("%s was taken: %v", keep, err)
+		}
+	}
+}
+
+// A preview with the drafts, then a normal release, leaves no draft behind.
+func TestExportRemovesTheDraftPagesOfAPreview(t *testing.T) {
+	// arrange
+	site, _ := siteWithPosts(t)
+	out := t.TempDir()
+	if _, err := site.ExportWith(out, true); err != nil {
+		t.Fatal(err)
+	}
+	if !pageExists(out, "hidden") {
+		t.Fatal("the preview did not hold the draft")
+	}
+
+	// act
+	_, err := site.ExportWith(out, false)
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pageExists(out, "hidden") {
+		t.Error("the draft of the preview is still in the release")
+	}
+	if _, err := os.Stat(filepath.Join(out, "post", "hidden")); err == nil {
+		t.Error("the empty folder of the draft was left")
+	}
+	if !pageExists(out, "open") {
+		t.Error("the published post is gone")
+	}
+}
+
+// A page of a draft that the build did not write is not removed. The build is
+// refused, and writes nothing.
+func TestExportRefusesADraftPageItDidNotWrite(t *testing.T) {
+	// arrange
+	site, _ := siteWithPosts(t)
+	out := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(out, "post", "hidden"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	page := write(t, filepath.Join(out, "post", "hidden"), "index.html", "the writer's own")
+
+	// act
+	_, err := site.Export(out)
+
+	// assert
+	if err == nil || !strings.Contains(err.Error(), "post/hidden/index.html") ||
+		!strings.Contains(err.Error(), "--clean") {
+		t.Fatalf("the build was not refused with a way forward: %v", err)
+	}
+	if b, _ := os.ReadFile(page); string(b) != "the writer's own" {
+		t.Error("the page was changed")
+	}
+	if _, err := os.Stat(filepath.Join(out, "index.html")); err == nil {
+		t.Error("the refused build wrote files")
+	}
+}

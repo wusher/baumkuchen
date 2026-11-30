@@ -16,9 +16,10 @@ import (
 //
 // The URLs are the ones the server serves: a post lands at
 // dir/post/<slug>/index.html, so /post/<slug> works on a static host with no
-// rewrite rule. Nothing is deleted: the folder is made if it is not there, and
-// a file that is already there is written over. Removing an old build stays a
-// separate, deliberate step.
+// rewrite rule. The folder is made if it is not there, and a file that is
+// already there is written over. Removing an old build stays a separate,
+// deliberate step, with one exception: a public build removes the page of a
+// post that is a draft now, because that page would still be served.
 // Export writes the whole site into dir as plain files.
 func (s *Site) Export(dir string) (int, error) {
 	return s.ExportWith(dir, false)
@@ -33,6 +34,8 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 	posts := s.store.Published()
 	if drafts {
 		posts = s.store.Index()
+	} else if err := s.removeStaleDraftPages(dir); err != nil {
+		return 0, err
 	}
 	n := 0
 	// written holds the files this build wrote, relative to dir.
@@ -154,6 +157,65 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		return n, err
 	}
 	return n, nil
+}
+
+// removeStaleDraftPages keeps a public build from leaving a draft's page
+// behind.
+//
+// A post that was published, or built with --drafts, has a page in dir. When
+// the post is a draft now, that page would still be served and still hold the
+// old text. A page the earlier build wrote (it is in the manifest) is removed,
+// with the folders it leaves empty. A page the manifest does not name is not
+// known to be the build's, so it is not removed: the build is refused, before
+// anything is written, and the message says what to do.
+func (s *Site) removeStaleDraftPages(dir string) error {
+	published := map[string]bool{}
+	for _, p := range s.store.Published() {
+		published[p.Slug] = true
+	}
+	var stale []string
+	for _, p := range s.store.Drafts() {
+		if published[p.Slug] {
+			continue
+		}
+		rel := "post/" + p.Slug + "/index.html"
+		if _, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel))); err == nil {
+			stale = append(stale, rel)
+		}
+	}
+	if len(stale) == 0 {
+		return nil
+	}
+	known := map[string]bool{}
+	if names, err := readManifest(dir); err == nil {
+		for _, name := range names {
+			known[filepath.ToSlash(name)] = true
+		}
+	}
+	var unknown []string
+	for _, rel := range stale {
+		if !known[rel] {
+			unknown = append(unknown, rel)
+		}
+	}
+	if len(unknown) > 0 {
+		return fmt.Errorf("%s holds the page of a draft that the build did not write (%s): "+
+			"nothing was written. Remove that file, or run the build with --clean "+
+			"if the whole folder is an old build, so the draft is not served",
+			dir, strings.Join(unknown, ", "))
+	}
+	targets, err := manifestTargets(dir, stale)
+	if err != nil {
+		return err
+	}
+	var folders []string
+	for _, target := range targets {
+		if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		folders = append(folders, filepath.Dir(target))
+	}
+	return removeEmptyFolders(filepath.Clean(dir), folders)
 }
 
 // CleanBuild removes the files of an earlier build, and leaves everything

@@ -35,7 +35,7 @@ func (f *FS) Label() string {
 func (f *FS) Exists() bool { return true }
 
 // List gives every markdown file in the set, in order, with the pictures and
-// the hidden folders stepped over, as on disk.
+// the hidden folders and files stepped over, as on disk.
 func (f *FS) List() ([]string, error) {
 	var out []string
 	root := f.root
@@ -55,7 +55,7 @@ func (f *FS) List() ([]string, error) {
 			}
 			return nil
 		}
-		if !strings.EqualFold(path.Ext(entry.Name()), ".md") {
+		if !strings.EqualFold(path.Ext(entry.Name()), ".md") || strings.HasPrefix(entry.Name(), ".") {
 			return nil
 		}
 		rel := name

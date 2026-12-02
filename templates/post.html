@@ -1,7 +1,6 @@
 {{define "main"}}
 {{with .Post}}
 <article class="post" id="post">
-  <p class="crumb"><a href="/">← all posts</a></p>
   <h1>{{.Title}}</h1>
   {{if or .Draft (not .Pinned)}}
   <p class="meta">

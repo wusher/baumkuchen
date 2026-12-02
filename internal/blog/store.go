@@ -98,7 +98,19 @@ func (s *Store) heldBack(file string) bool {
 	return false
 }
 
+// stamper is a source that can give the mark of all its files in one scan.
+type stamper interface {
+	Stamp() (string, error)
+}
+
 func (s *Store) fingerprint() string {
+	if st, ok := s.src.(stamper); ok {
+		stamp, err := st.Stamp()
+		if err != nil {
+			return "missing"
+		}
+		return stamp
+	}
 	paths, err := s.markdown()
 	if err != nil {
 		return "missing"

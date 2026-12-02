@@ -1,6 +1,7 @@
 package content
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -52,8 +53,12 @@ func (d *Dir) resolved() string {
 // The pictures folder is stepped over, and so is anything hidden, a folder or
 // a file: what a person cannot see is not what they meant to publish.
 func (d *Dir) List() ([]string, error) {
+	return d.list(d.resolved())
+}
+
+// list is List for a folder that has already been resolved.
+func (d *Dir) list(root string) ([]string, error) {
 	var out []string
-	root := d.resolved()
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -79,6 +84,27 @@ func (d *Dir) List() ([]string, error) {
 	})
 	sort.Strings(out)
 	return out, err
+}
+
+// Stamp gives a mark of every markdown file under the folder: the path, the
+// size and the time of each. It follows the link of the folder once for the
+// whole scan, and not once for each file, so a question about the writing
+// costs one walk and one stat for each file.
+func (d *Dir) Stamp() (string, error) {
+	root := d.resolved()
+	files, err := d.list(root)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, file := range files {
+		fi, err := os.Stat(filepath.Join(root, filepath.FromSlash(file)))
+		if err != nil {
+			continue
+		}
+		fmt.Fprintf(&b, "%s:%d:%d;", file, fi.Size(), fi.ModTime().UnixNano())
+	}
+	return b.String(), nil
 }
 
 // Read gives the bytes of one file.

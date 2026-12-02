@@ -243,3 +243,32 @@ func TestHiddenMarkdownFilesAreSteppedOver(t *testing.T) {
 		t.Errorf("file set list = %v, want [%s]", inSet, want)
 	}
 }
+
+// The stamp follows the link of the folder once for the whole scan, and it
+// changes when a file changes.
+func TestDirStampSeesAnEdit(t *testing.T) {
+	// arrange
+	real := t.TempDir()
+	write(t, real, "one.md", "# One\n")
+	link := filepath.Join(t.TempDir(), "posts")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("this system has no links: %v", err)
+	}
+	src := NewDir(link)
+	before, err := src.Stamp()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// act
+	write(t, real, "one.md", "# One, and more\n")
+	after, err := src.Stamp()
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(before, "one.md:") || before == after {
+		t.Errorf("stamp before %q and after %q must name the file and differ", before, after)
+	}
+}

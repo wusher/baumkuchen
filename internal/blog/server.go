@@ -106,6 +106,10 @@ type Site struct {
 	templatesMu     sync.RWMutex
 	templateVersion string
 	templateSeen    string
+	// cssVersion is the mark of the stylesheet. It is read once, because the
+	// stylesheet inside the program cannot change; the development mode
+	// reads it again, because there it comes from disk.
+	cssVersion string
 }
 
 // New reads the posts and builds the pages.
@@ -139,7 +143,12 @@ func New(cfg Config) (*Site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read templates: %w", err)
 	}
+	cssVersion, err := filesVersion(cfg.Static, "static/*.css")
+	if err != nil {
+		return nil, fmt.Errorf("read stylesheet: %w", err)
+	}
 	s := &Site{
+		cssVersion:      cssVersion,
 		store:           NewStoreFrom(src),
 		pages:           pages,
 		src:             src,
@@ -352,6 +361,22 @@ func (s *Site) reloadTemplates() {
 	s.templateVersion = version
 }
 
+// reloadStylesheet reads the mark of the stylesheet again, but only in the
+// development mode: the stylesheet inside the program never changes.
+func (s *Site) reloadStylesheet() {
+	if !s.devFiles {
+		return
+	}
+	version, err := filesVersion(s.static, "static/*.css")
+	if err != nil {
+		s.warnf("reload stylesheet: %v", err)
+		return
+	}
+	s.templatesMu.Lock()
+	s.cssVersion = version
+	s.templatesMu.Unlock()
+}
+
 func filesVersion(files fs.FS, pattern string) (string, error) {
 	names, err := fs.Glob(files, pattern)
 	if err != nil {
@@ -388,6 +413,7 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 		data.Favicon = "/" + s.favicon.name
 	}
 	s.reloadTemplates()
+	s.reloadStylesheet()
 	s.templatesMu.RLock()
 	t, ok := s.pages[name]
 	s.templatesMu.RUnlock()
@@ -431,12 +457,9 @@ func (s *Site) render(w http.ResponseWriter, status int, name string, data pageD
 // writer happens to ask for.
 func (s *Site) handleLiveReload(w http.ResponseWriter, _ *http.Request) {
 	s.reloadTemplates()
-	cssVersion, err := filesVersion(s.static, "static/*.css")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	s.reloadStylesheet()
 	s.templatesMu.RLock()
+	cssVersion := s.cssVersion
 	templateVersion := s.templateVersion
 	s.templatesMu.RUnlock()
 	w.Header().Set("Cache-Control", "no-store")

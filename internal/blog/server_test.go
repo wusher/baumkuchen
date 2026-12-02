@@ -3,11 +3,13 @@ package blog
 import (
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -531,4 +533,48 @@ func TestPageCarriesTheOpeningDepth(t *testing.T) {
 	if strings.Contains(plain, "data-depth") {
 		t.Error("a page that asked for nothing must carry no depth")
 	}
+}
+
+// A stylesheet inside the program cannot change, so a request for the reload
+// mark does not read it again; the mark comes from the one reading at start.
+func TestReloadRequestsDoNotReadTheStylesheetAgain(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
+	root := &readCountFS{FS: os.DirFS("../..")}
+	site, err := New(Config{
+		Content: content.NewDir(dir), Templates: root, Static: root, LiveReload: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(site.routes())
+	defer srv.Close()
+	reads := root.css.Load()
+
+	// act
+	for i := 0; i < 10; i++ {
+		res, err := http.Get(srv.URL + "/__baumkuchen_reload")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+	}
+
+	// assert
+	if got := root.css.Load() - reads; got != 0 {
+		t.Errorf("the stylesheet was read %d times for ten requests, want 0", got)
+	}
+}
+
+type readCountFS struct {
+	fs.FS
+	css atomic.Int64
+}
+
+func (r *readCountFS) Open(name string) (fs.File, error) {
+	if strings.HasSuffix(name, ".css") {
+		r.css.Add(1)
+	}
+	return r.FS.Open(name)
 }

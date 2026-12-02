@@ -20,11 +20,6 @@ import (
 // already there is written over. Removing an old build stays a separate,
 // deliberate step, with one exception: a public build removes the page of a
 // post that is a draft now, because that page would still be served.
-// Export writes the whole site into dir as plain files.
-func (s *Site) Export(dir string) (int, error) {
-	return s.ExportWith(dir, false)
-}
-
 // ExportWith writes the whole site into dir as plain files, with the drafts
 // in it when drafts is true.
 //

@@ -1,6 +1,7 @@
 package blog
 
 import (
+	"github.com/wusher/baumkuchen/internal/content"
 	"html/template"
 	"io"
 	"net/http"
@@ -371,7 +372,7 @@ func TestExportUnderAFolder(t *testing.T) {
 	dir := t.TempDir()
 	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
 	root := os.DirFS("../..")
-	site, err := New(Config{Posts: dir, Templates: root, Static: root, Base: "baumkuchen/"})
+	site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Base: "baumkuchen/"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,7 +409,7 @@ func TestExportRewritesAuthorHTML(t *testing.T) {
 		` <a href="//cdn.example.com/x">d</a> <a href=//cdn.example.com/y>e</a>`+"\n\n"+
 		"Write `href=\"/text\"` in a link.\n")
 	root := os.DirFS("../..")
-	site, err := New(Config{Posts: dir, Templates: root, Static: root, Base: "/demo"})
+	site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Base: "/demo"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +475,7 @@ func TestPostLinksReachTheirPostStatic(t *testing.T) {
 		postFile(t, dir, slug+".md", "---\ndate: 2026-01-01\n---\n", "T "+slug)
 	}
 	root := os.DirFS("../..")
-	site, err := New(Config{Posts: dir, Templates: root, Static: root, Base: "blog"})
+	site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Base: "blog"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -638,7 +639,7 @@ func TestExportBaseWithDollarIsLiteral(t *testing.T) {
 			write(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n\n# One\n\n# Sentence\n\n"+
 				`<a href="https://example.com/x">out</a> <a href="//cdn.example.com/y">cdn</a> <a href="rel/z">rel</a>`+"\n")
 			root := os.DirFS("../..")
-			site, err := New(Config{Posts: dir, Templates: root, Static: root, Base: base})
+			site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Base: base})
 			if err != nil {
 				t.Fatal(err)
 			}

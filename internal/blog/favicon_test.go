@@ -29,7 +29,7 @@ func TestFaviconServedAndExported(t *testing.T) {
 		{"override", "custom.PNG", "/favicon.png", "image/png", png, content.NewDir(custom)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			site, err := New(Config{Posts: posts, Templates: root, Static: root,
+			site, err := New(Config{Content: content.NewDir(posts), Templates: root, Static: root,
 				Base: "/blog", Heading: "Read deeper",
 				Favicon: c.file, FaviconSource: c.source})
 			if err != nil {
@@ -78,7 +78,7 @@ func TestFaviconFallbackAndBadOverride(t *testing.T) {
 	}
 
 	root := os.DirFS("../..")
-	_, err := New(Config{Posts: posts, Templates: root, Static: root,
+	_, err := New(Config{Content: content.NewDir(posts), Templates: root, Static: root,
 		Favicon: "missing.png", FaviconSource: content.NewDir(posts)})
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("missing explicit favicon: got %v, want a missing-file error", err)
@@ -96,7 +96,7 @@ func TestFaviconRefusesBytesThatAreNotThePicture(t *testing.T) {
 	root := os.DirFS("../..")
 
 	// act
-	_, err := New(Config{Posts: posts, Templates: root, Static: root,
+	_, err := New(Config{Content: content.NewDir(posts), Templates: root, Static: root,
 		Favicon: "secret.png", FaviconSource: content.NewDir(notAPng)})
 
 	// assert

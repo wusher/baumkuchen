@@ -207,7 +207,7 @@ heading:
 
 # the description search engines and link previews show; a post shows its own
 # Sentence instead. Empty means the default below.
-description: "A blog that lets you choose how deep you read: Sentence, Paragraph, Short, Medium or Long."
+description: "` + blog.DefaultDescription + `"
 
 # the picture the browser shows on the tab
 favicon:

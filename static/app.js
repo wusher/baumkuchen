@@ -177,12 +177,94 @@
   var mark = function (i) {
     if (label && label.textContent !== names[i]) {
       label.textContent = names[i];
+      /* the name is not drawn on a phone: the slider carries it instead */
+      range.title = names[i];
+      range.setAttribute('aria-valuetext', names[i]);
       count.textContent = sizes[i];
       now.classList.remove('bump');
       void now.offsetWidth;
       now.classList.add('bump');
     }
   };
+
+  /* ---- the sticky header and the dock ---- */
+  /* The header is sticky from the stylesheet. Past the place of the slider the
+     slider itself (the same node, never a copy) moves into a dock that hangs
+     from the header, and goes back to its place when the reader returns. */
+  var header = document.querySelector('header.site');
+  var home = document.getElementById('depth-home');
+  var depth = document.getElementById('depth');
+  var dock = null;
+  var docked = false, want = false, pressed = false;
+
+  /* how far down the window the sticky chrome reaches: the header alone. The
+     dock is a part of its one row, so the height is the same docked or not */
+  var rim = function () { return header ? header.getBoundingClientRect().bottom : 0; };
+  var stick = rim;
+  var watching = null, watchedAt = -1;
+  var watchHome = function () {
+    if (typeof IntersectionObserver !== 'function' || !home) return;
+    var at = Math.ceil(rim());
+    if (watching && at === watchedAt) return;
+    if (watching) watching.disconnect();
+    watchedAt = at;
+    /* the slider is away when its place is wholly above the lower edge of the
+       header; the margin is that edge */
+    watching = new IntersectionObserver(function (list) {
+      var e = list[list.length - 1];
+      want = !e.isIntersecting && e.boundingClientRect.bottom <= rim() + 1;
+      apply();
+    }, { rootMargin: '-' + at + 'px 0px 0px 0px', threshold: [0, 1] });
+    watching.observe(home);
+  };
+  var measure = function () {
+    if (!header) return;
+    root.style.setProperty('--stick', Math.ceil(rim()) + 'px');
+    watchHome();
+  };
+
+  /* Never while a pointer is down on the slider (a move would end the drag),
+     and never while one depth is changing into another. */
+  var apply = function () {
+    if (!header || !dock || pressed || moving || want === docked) return;
+    var focus = document.activeElement;
+    var held = focus && depth.contains(focus) ? focus : null;
+    if (want) {
+      /* the place keeps its height, so the page does not jump */
+      home.style.height = home.getBoundingClientRect().height + 'px';
+      dock.appendChild(depth);
+    } else {
+      home.appendChild(depth);
+      home.style.removeProperty('height');
+    }
+    docked = want;
+    root.classList.toggle('docked', docked);
+    if (held) held.focus({ preventScroll: true });
+    measure();
+  };
+  if (header && home && depth) {
+    dock = document.createElement('div');
+    dock.className = 'dock';
+    dock.id = 'dock';
+    /* between the wordmark and the theme button, as it is drawn */
+    header.insertBefore(dock, header.querySelector('.theme'));
+    measure();
+    document.addEventListener('pointerdown', function (e) {
+      if (depth.contains(e.target)) pressed = true;
+    });
+    var release = function () {
+      if (!pressed) return;
+      pressed = false;
+      apply();
+    };
+    document.addEventListener('pointerup', release);
+    document.addEventListener('pointercancel', release);
+    window.addEventListener('blur', release);
+    /* the header has one fixed height, but the fonts and the window still
+       move the place of the slider */
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+    window.addEventListener('resize', measure);
+  }
 
   /* ---- words ---- */
 
@@ -217,7 +299,7 @@
      only makes the wait longer, so blocks off screen keep no delay at all. */
   function onScreen(level) {
     cutWords(level);
-    var top = -140, foot = (window.innerHeight || 800) + 140, list = [];
+    var top = stick() - 140, foot = (window.innerHeight || 800) + 140, list = [];
     [].slice.call(level.children).forEach(function (block) {
       var r = block.getBoundingClientRect();
       if (r.bottom > top && r.top < foot) {
@@ -238,7 +320,7 @@
     var tall = window.innerHeight || 800;
     return {
       x: r.left + r.width / 2,
-      y: Math.max(70, Math.min(tall - 70, r.top + small / 2))
+      y: Math.max(stick() + 70, Math.min(tall - 70, r.top + small / 2))
     };
   }
 
@@ -343,6 +425,14 @@
     void into.offsetWidth;        /* so a repeated move starts over */
 
     lock(height(out));
+    /* A change from the dock: the text may be much shorter, so the first line
+       of it is brought just under the header, and the page does not end up
+       past the end of the new text. The scroll is whole, before the move is
+       measured. */
+    if (docked) {
+      var gap = box.getBoundingClientRect().top - stick();
+      if (gap < 0) window.scrollBy(0, gap - 8);
+    }
     cutWords(into);
     into.classList.add('is-active');
     var target = height(into);
@@ -388,6 +478,7 @@
       settle();
       moving = false;
       watch(levels[cur]);   /* a size seen while it moved is read once more */
+      apply();              /* a move of the slider held back during the change */
     }, doneAt);
   }
 

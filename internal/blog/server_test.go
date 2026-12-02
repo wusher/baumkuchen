@@ -139,7 +139,7 @@ func TestLiveReloadsTemplatesAndCSS(t *testing.T) {
 	postFile(t, posts, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
 	files := os.DirFS(root)
 	site, err := New(Config{
-		Posts: posts, Templates: files, Static: files,
+		Content: content.NewDir(posts), Templates: files, Static: files,
 		LiveReload: true, DevFiles: true,
 	})
 	if err != nil {
@@ -227,13 +227,13 @@ func TestTheFilesOnDiskBelongToTheDevelopmentMode(t *testing.T) {
 	postFile(t, posts, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
 	files := os.DirFS(root)
 	plain, err := New(Config{
-		Posts: posts, Templates: files, Static: files, LiveReload: true,
+		Content: content.NewDir(posts), Templates: files, Static: files, LiveReload: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	dev, err := New(Config{
-		Posts: posts, Templates: files, Static: files,
+		Content: content.NewDir(posts), Templates: files, Static: files,
 		LiveReload: true, DevFiles: true,
 	})
 	if err != nil {
@@ -401,7 +401,7 @@ func TestTheSiteReportsWhatItCannotDo(t *testing.T) {
 	// act
 	renderErr := site.renderTo(io.Discard, "nowhere.html", pageData{})
 	serveErr := site.Serve("this is not an address")
-	_, newErr := New(Config{Posts: "no/such/folder", Templates: root, Static: root})
+	_, newErr := New(Config{Content: content.NewDir("no/such/folder"), Templates: root, Static: root})
 
 	// assert
 	if renderErr == nil {

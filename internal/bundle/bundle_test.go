@@ -439,3 +439,9 @@ func TestWriteInsideItsOwnFolderDoesNotCarryTheLastBundle(t *testing.T) {
 		t.Error("the last bundle is inside the next one")
 	}
 }
+
+// Write copies the program at exe to out, with the content in dir inside it.
+// Only the tests use it; the program calls WriteWith.
+func Write(exe, out, dir string) (int, error) {
+	return WriteWith(exe, out, dir, nil)
+}

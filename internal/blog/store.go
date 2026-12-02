@@ -66,11 +66,6 @@ type Duplicate struct {
 	Second string
 }
 
-// NewStore reads the posts in the folder at dir.
-func NewStore(dir string) *Store {
-	return NewStoreFrom(content.NewDir(dir))
-}
-
 // NewStoreFrom reads the posts a source holds.
 func NewStoreFrom(src content.Source) *Store {
 	return &Store{src: src, bySlug: map[string]*Post{}}

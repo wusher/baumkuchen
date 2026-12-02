@@ -5,9 +5,7 @@ package blog
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
-	"os"
 
 	"gopkg.in/yaml.v3"
 )
@@ -93,24 +91,6 @@ func Defaults() File {
 		Base:        "",
 		Addr:        "127.0.0.1:8080",
 	}
-}
-
-// LoadFile reads the settings, on top of the defaults. A file that is not
-// there is not a fault: the defaults stand, and the caller is told so it can
-// keep quiet or say something.
-func LoadFile(path string) (File, bool, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return Defaults(), false, nil
-		}
-		return Defaults(), false, err
-	}
-	file, err := Load(raw)
-	if err != nil {
-		return Defaults(), true, fmt.Errorf("%s: %w", path, err)
-	}
-	return file, true, nil
 }
 
 // WithFavicon gives the settings file with the picture on the tab changed.

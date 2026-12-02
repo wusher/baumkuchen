@@ -1,7 +1,6 @@
 {{define "main"}}
 {{with .Post}}
 <article class="post" id="post">
-  <p class="crumb"><a href="/">← all posts</a></p>
   <h1>{{.Title}}</h1>
   {{if or .Draft (not .Pinned)}}
   <p class="meta">
@@ -14,6 +13,7 @@
   {{end}}
 
   {{if gt (len .Levels) 1}}
+  <div class="depth-home" id="depth-home">
   <div class="depth" id="depth">
     <div class="depth-row">
       <button class="step" id="shorter" type="button" aria-label="A shorter depth">
@@ -30,6 +30,7 @@
       <datalist id="stops">{{range $i, $l := .Levels}}<option value="{{$i}}" label="{{$l.Label}}" data-w="{{$l.Words}}" data-r="{{$l.Read}}"></option>{{end}}</datalist>
     </div>
     <p class="now"><span id="now">{{with index .Levels 0}}<span class="lbl">{{.Label}}</span><span class="wc">{{.Words}} words · {{.Read}}</span>{{end}}</span></p>
+  </div>
   </div>
   {{end}}
 

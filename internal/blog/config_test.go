@@ -1,6 +1,7 @@
 package blog
 
 import (
+	"github.com/wusher/baumkuchen/internal/content"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,7 +94,7 @@ func TestTitleReachesThePages(t *testing.T) {
 	dir := t.TempDir()
 	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
 	root := os.DirFS("../..")
-	site, err := New(Config{Posts: dir, Templates: root, Static: root, Title: "My Blog", Heading: "Read & explore"})
+	site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Title: "My Blog", Heading: "Read & explore"})
 	if err != nil {
 		t.Fatal(err)
 	}

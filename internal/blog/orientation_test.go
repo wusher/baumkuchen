@@ -291,3 +291,21 @@ func TestOrientMakesEachOfTheEightViews(t *testing.T) {
 }
 
 func bounds2(img image.Image) (int, int) { return img.Bounds().Dx(), img.Bounds().Dy() }
+
+// A wide picture turned a quarter counter-clockwise (orientation 8) keeps its
+// turn through the build, as orientation 6 does.
+func TestOptimizeTurnsAWidePictureCounterClockwise(t *testing.T) {
+	// arrange: 3000 x 2000 turned is 2000 x 3000, which is still too wide
+	data := quadrantJPEG(t, 3000, 2000, exifBlock(binary.LittleEndian, "II*\x00", 8))
+
+	// act
+	img, _ := optimizeTo(t, data)
+
+	// assert
+	w, h := bounds2(img)
+	if w != maxImageWidth || h != 3000*maxImageWidth/2000 {
+		t.Fatalf("the picture is %dx%d, want %dx%d", w, h, maxImageWidth, 3000*maxImageWidth/2000)
+	}
+	// top right -> top left, top left -> bottom left, bottom left -> bottom right
+	corners(t, img, green, yellow, red, blue)
+}

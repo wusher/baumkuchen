@@ -53,13 +53,15 @@ jobs:
           cache: true
 
       # the folder the posts are read from is named here, because the one in
-      # the settings is a link to a place that is not there on the runner
+      # the settings is a link to a place that is not there on the runner. The
+      # demo is named baumkuchen, in lowercase; the title in the settings file
+      # is left as it is.
       - name: Build the test blog
         shell: bash
         run: |
           base=$(awk '$1=="base:" {print $2}' baumkuchen.yml)
           echo "building the test blog for ${base:-the root of the site}"
-          go run . build test-blog --base "$base" --out public 2>&1 | tee build.log
+          go run . build test-blog --base "$base" --title baumkuchen --out public 2>&1 | tee build.log
 
       # a missing or empty build means the build did not run; say so here
       # rather than publishing an empty site
@@ -85,6 +87,12 @@ jobs:
               echo "these links do not carry $base:"; echo "$stray"; exit 1
             fi
           fi
+          grep -q '<title>baumkuchen</title>' public/index.html || { echo "the title of the index is not baumkuchen"; exit 1; }
+          grep -q '<a class="wordmark" [^>]*>baumkuchen</a>' public/index.html || { echo "the wordmark of the index is not baumkuchen"; exit 1; }
+          grep -A2 '<footer class="site">' public/index.html | grep -q '<p>baumkuchen · ' || { echo "the footer of the index is not baumkuchen"; exit 1; }
+          for f in public/post/*/index.html; do
+            grep -q '<title>.* · baumkuchen</title>' "$f" || { echo "the title of $f is not <post> · baumkuchen"; exit 1; }
+          done
           echo "the test blog is built: $built post page(s), every link under ${base:-the root}"
 
       - uses: actions/configure-pages@v6

@@ -530,8 +530,10 @@ blog builds it with this program and puts it on GitHub Pages:
 
     https://wusher.github.io/baumkuchen/
 
-The workflow is `.github/workflows/pages.yml`. It builds the test blog, checks
-that the pages are the test blog and that every link carries the folder the
+The workflow is `.github/workflows/pages.yml`. It builds the test blog under the
+name `baumkuchen` (`--title`, so the title in the settings file is untouched),
+checks that the pages are the test blog, that the title, the wordmark and the
+footer carry that name, and that every link carries the folder the
 site is published in, and then publishes the result. Nothing is done by hand,
 and no password is kept in the repository.
 

@@ -40,15 +40,18 @@ folder and the flags may come in any order after it.
     baumkuchen check ~/blog          # what is wrong with the writing
     baumkuchen check --json ~/blog   # the same report, as JSON
     baumkuchen bundle ~/blog -o one  # one file with the program and the writing in it
-    baumkuchen init my-blog          # the settings file for a new site
+    baumkuchen init my-blog          # a new site: the settings and a first post
     baumkuchen version               # which build this is
 
 `serve` is the one that stands in for the others: `baumkuchen ~/blog` and
 `baumkuchen serve ~/blog` are the same command.
 
-Every command understands `--config FILE`, `--quiet`, `--verbose` and
-`--help`. Each command has flags of its own, and `baumkuchen <command> --help`
-lists them.
+Every command understands `--config FILE`, `--quiet` and `--help`. Each
+command has flags of its own, and `baumkuchen help <command>` lists them.
+
+A folder that holds its own `baumkuchen.yml` is a whole site, as `init` makes
+one: the `posts` line in the file says where the writing is. A folder without
+one is the writing itself.
 
 **The codes.** 0 when all went well, 1 when something went wrong, and 2 when
 the command line itself was wrong. A flag that is gone says what to write
@@ -397,6 +400,25 @@ A name that is not on the list is dropped: the page keeps the site's accent,
 and `make audit` reports the line. To change a value, or to add a name, the
 whole palette is the block under `the named colours` in `static/style.css`.
 
+## The typefaces
+
+Two families, and both are inside the program, in `static/fonts/`. The page
+asks no other host for a font, so the site reads the same with no network, and
+no reader is reported to a font service.
+
+* **Literata** sets the writing. It was drawn for reading books on a screen: a
+  tall lower case, an even colour, and figures that cannot be taken for
+  letters.
+* **Jost** sets the titles and the chrome. It is a geometric sans in the line
+  of the German 1920s, the years that argued for writing in lower case only,
+  which is how this whole site is set.
+
+Both are under the SIL Open Font License, and each licence travels beside its
+font. To change a face, put the new `woff2` in `static/fonts/`, name it in the
+`@font-face` block at the top of `static/style.css`, and set `--serif` or
+`--sans` under it. The files hold the Latin letters only; a letter they do not
+hold falls back to the reader's own fonts.
+
 ## depth
 
 A post may open at a depth of its own with `depth:` in the front matter. It
@@ -434,6 +456,7 @@ deploy:
     dist/post/<slug>/index.html
     dist/404.html
     dist/static/style.css   app.js
+    dist/static/fonts/*
     dist/media/*
 
 A draft never reaches it, and neither does a file with no depth, unless
@@ -619,7 +642,7 @@ reports and how it counts.
     internal/content/  where the writing comes from: a folder, or files in the program
     internal/bundle/   putting the writing inside a copy of the program
     templates/  layout, index, post, 404
-    static/     one stylesheet, one script
+    static/     one stylesheet, one script, two typefaces
     scripts/    the audit, the new draft, the link, the smoke test
     docs/       the screenshot in this README
     test-blog/  a second set of writing, made for the test

@@ -860,3 +860,101 @@ func TestInitWritesAFileThatIsRead(t *testing.T) {
 		t.Errorf("the address is %q, want the loopback one", set.file.Addr)
 	}
 }
+
+// A switch that is written as =false is a switch that is off.
+func TestASwitchSetToFalseIsOff(t *testing.T) {
+	cmd, err := readArgs([]string{"serve", "--open=false", "--dev=true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cmd.was("open") {
+		t.Error("--open=false reads as given")
+	}
+	if !cmd.was("dev") {
+		t.Error("--dev=true does not read as given")
+	}
+}
+
+// The two draft switches say opposite things, so both at once is a mistake.
+func TestBothDraftSwitchesAreAMistake(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"serve", "--drafts", "--no-drafts"}, &stdout, &stderr); code != 2 {
+		t.Errorf("the code is %d, want 2", code)
+	}
+}
+
+// The help can be asked for by its name, and it names each value for what it is.
+func TestHelpByItsName(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"help", "serve"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("the code is %d, want 0 (%s)", code, stderr.String())
+	}
+	for _, want := range []string{"baumkuchen serve", "--addr ADDR", "--title TEXT"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("the help does not hold %q:\n%s", want, stdout.String())
+		}
+	}
+	if strings.Contains(stdout.String(), "--verbose") {
+		t.Error("the help offers a flag that does nothing")
+	}
+}
+
+// A new site has one post, and the folder the init command made is a folder
+// the other commands can be given: the posts are read from where the
+// settings say.
+func TestInitMakesASiteThatChecks(t *testing.T) {
+	// arrange
+	dir := filepath.Join(t.TempDir(), "site")
+	t.Chdir(t.TempDir())
+	t.Setenv("BAUMKUCHEN_POSTS", "")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"init", dir}, &stdout, &stderr); code != 0 {
+		t.Fatalf("the code is %d, want 0 (%s)", code, stderr.String())
+	}
+
+	// act
+	stdout.Reset()
+	stderr.Reset()
+	code := run([]string{"check", "--strict", dir}, &stdout, &stderr)
+
+	// assert
+	if code != 0 {
+		t.Fatalf("the code is %d, want 0:\n%s%s", code, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "1 published") {
+		t.Errorf("the new site does not have its one post: %s", stdout.String())
+	}
+	if want := "the posts come from " + filepath.Join(dir, "posts"); !strings.Contains(stderr.String(), want) {
+		t.Errorf("the log does not say %q: %s", want, stderr.String())
+	}
+
+	// and the same site, named in the environment
+	t.Setenv("BAUMKUCHEN_POSTS", dir)
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"check"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("the code is %d, want 0: %s", code, stderr.String())
+	}
+	if want := "the settings come from " + filepath.Join(dir, settingsName); !strings.Contains(stderr.String(), want) {
+		t.Errorf("the log does not say %q: %s", want, stderr.String())
+	}
+}
+
+// The init command does not write its post into a folder that holds writing.
+func TestInitLeavesWritingAlone(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll(filepath.Join(dir, "posts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "posts", "mine.md"), []byte("# Mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"init", dir}, &stdout, &stderr); code != 0 {
+		t.Fatalf("the code is %d, want 0 (%s)", code, stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "posts", "hello.md")); err == nil {
+		t.Error("the first post was written beside writing that was already there")
+	}
+}

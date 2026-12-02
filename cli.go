@@ -13,40 +13,41 @@ type flagDef struct {
 	name  string
 	short string
 	arg   bool
-	desc  string
+	// meta is the word the help shows for the value, as in FILE or ADDR.
+	meta string
+	desc string
 }
 
 // The flags every command understands.
 var globalFlags = []flagDef{
-	{name: "config", arg: true, desc: "the settings file to read"},
+	{name: "config", arg: true, meta: "FILE", desc: "the settings file to read"},
 	{name: "quiet", short: "q", desc: "say nothing but the result"},
-	{name: "verbose", short: "v", desc: "say more about what is going on"},
 	{name: "help", short: "h", desc: "show this help and stop"},
 }
 
 // The flags the commands add.
 var commandFlags = map[string][]flagDef{
 	"serve": {
-		{name: "addr", arg: true, desc: "the address to listen on"},
+		{name: "addr", arg: true, meta: "ADDR", desc: "the address to listen on"},
 		{name: "open", desc: "open the site in a browser"},
 		{name: "drafts", desc: "show the drafts, wherever it listens"},
 		{name: "no-drafts", desc: "hide the drafts, even on the loopback address"},
 		{name: "dev", desc: "read the templates and the stylesheet from disk, and show every error"},
-		{name: "title", arg: true, desc: "the name of the site"},
-		{name: "heading", arg: true, desc: "the line under the wordmark"},
-		{name: "favicon", arg: true, desc: "the picture on the tab"},
+		{name: "title", arg: true, meta: "TEXT", desc: "the name of the site"},
+		{name: "heading", arg: true, meta: "TEXT", desc: "the line under the wordmark"},
+		{name: "favicon", arg: true, meta: "FILE", desc: "the picture on the tab"},
 	},
 	"build": {
-		{name: "out", short: "o", arg: true, desc: "the folder to write the site into"},
-		{name: "base", arg: true, desc: "the folder the site is published in"},
+		{name: "out", short: "o", arg: true, meta: "DIR", desc: "the folder to write the site into"},
+		{name: "base", arg: true, meta: "PATH", desc: "the folder the site is published in"},
 		{name: "clean", desc: "remove the files of an earlier build first"},
 		{name: "drafts", desc: "put the drafts in the built site"},
-		{name: "title", arg: true, desc: "the name of the site"},
-		{name: "heading", arg: true, desc: "the line under the wordmark"},
-		{name: "favicon", arg: true, desc: "the picture on the tab"},
+		{name: "title", arg: true, meta: "TEXT", desc: "the name of the site"},
+		{name: "heading", arg: true, meta: "TEXT", desc: "the line under the wordmark"},
+		{name: "favicon", arg: true, meta: "FILE", desc: "the picture on the tab"},
 	},
 	"bundle": {
-		{name: "out", short: "o", arg: true, desc: "the file to write"},
+		{name: "out", short: "o", arg: true, meta: "FILE", desc: "the file to write"},
 	},
 	"check": {
 		{name: "json", desc: "give the report as JSON"},
@@ -60,6 +61,16 @@ var commandFlags = map[string][]flagDef{
 
 // The commands, in the order the help shows them.
 var commandNames = []string{"serve", "build", "bundle", "check", "init", "version"}
+
+// How each command is written, for the help.
+var commandSynopsis = map[string]string{
+	"serve":   "serve [folder] [flags]",
+	"build":   "build [folder] [flags]",
+	"bundle":  "bundle [folder] --out FILE",
+	"check":   "check [folder] [flags]",
+	"init":    "init [folder] [flags]",
+	"version": "version",
+}
 
 // The command that runs when none is named.
 const defaultCommand = "serve"
@@ -85,10 +96,9 @@ func usagef(format string, args ...any) error {
 
 // globals are the flags every command understands.
 type globals struct {
-	config  string
-	quiet   bool
-	verbose bool
-	help    bool
+	config string
+	quiet  bool
+	help   bool
 }
 
 // commandLine is the command line, read.
@@ -205,7 +215,7 @@ func readArgs(argv []string) (*commandLine, error) {
 			}
 			def, known := table[name]
 			if !known {
-				return nil, usagef("unknown flag %s", "--"+name)
+				return nil, usagef("unknown flag %s", strings.SplitN(arg, "=", 2)[0])
 			}
 			if def.arg && !hasValue {
 				if i+1 >= len(argv) {
@@ -223,6 +233,12 @@ func readArgs(argv []string) (*commandLine, error) {
 		words = append(words, arg)
 	}
 
+	// "baumkuchen help" and "baumkuchen help build" are the help, asked for
+	// by its name
+	helpWord := len(words) > 0 && words[0] == "help"
+	if helpWord {
+		words = words[1:]
+	}
 	name, folder, named, err := readCommand(words)
 	if err != nil {
 		return nil, err
@@ -234,6 +250,7 @@ func readArgs(argv []string) (*commandLine, error) {
 		flags:  newFlagSet(name),
 		given:  map[string]bool{},
 	}
+	cmd.globals.help = helpWord
 	for _, f := range flags {
 		def := table[f.name]
 		if isGlobal(def) {
@@ -246,7 +263,11 @@ func readArgs(argv []string) (*commandLine, error) {
 		if err := cmd.flags.Set(def.name, f.value); err != nil {
 			return nil, usagef("%s: %v", "--"+def.name, err)
 		}
-		cmd.given[def.name] = true
+		// a switch written as --open=false is a switch that is off
+		cmd.given[def.name] = def.arg || cmd.flags.Lookup(def.name).Value.String() == "true"
+	}
+	if cmd.given["drafts"] && cmd.given["no-drafts"] {
+		return nil, usagef("--drafts and --no-drafts cannot both be given")
 	}
 	return cmd, nil
 }
@@ -294,8 +315,6 @@ func (c *commandLine) setGlobal(name, value string) {
 		c.globals.config = value
 	case "quiet":
 		c.globals.quiet = value == "true"
-	case "verbose":
-		c.globals.verbose = value == "true"
 	case "help":
 		c.globals.help = value == "true"
 	}
@@ -309,12 +328,14 @@ func usageText(command string, named bool) string {
 	var b strings.Builder
 	b.WriteString("baumkuchen — a blog that carries the same idea at up to five lengths\n\n")
 	b.WriteString("Usage:\n")
-	b.WriteString("  baumkuchen [serve] [folder] [flags]\n")
-	b.WriteString("  baumkuchen build [folder] [flags]\n")
-	b.WriteString("  baumkuchen bundle [folder] --out FILE\n")
-	b.WriteString("  baumkuchen check [folder] [flags]\n")
-	b.WriteString("  baumkuchen init [folder] [flags]\n")
-	b.WriteString("  baumkuchen version\n\n")
+	for _, name := range commandNames {
+		line := commandSynopsis[name]
+		if name == defaultCommand {
+			line = "[" + name + "]" + strings.TrimPrefix(line, name)
+		}
+		fmt.Fprintf(&b, "  baumkuchen %s\n", line)
+	}
+	b.WriteString("\n")
 	b.WriteString("Commands:\n")
 	for _, name := range commandNames {
 		fmt.Fprintf(&b, "  %-8s %s\n", name, commandDescription(name))
@@ -324,7 +345,7 @@ func usageText(command string, named bool) string {
 	b.WriteString("\nThe folder is the one with the markdown in it. It may come before or after\n")
 	b.WriteString("the flags. A folder whose name is the name of a command is written with a\n")
 	b.WriteString("path in front of it, as in ./build.\n")
-	b.WriteString("\nRun \"baumkuchen <command> --help\" for the flags of one command.\n")
+	b.WriteString("\nRun \"baumkuchen help <command>\" for the flags of one command.\n")
 	return b.String()
 }
 
@@ -333,20 +354,7 @@ func commandUsage(command string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "baumkuchen %s — %s\n\n", command, commandDescription(command))
 	b.WriteString("Usage:\n")
-	switch command {
-	case "serve":
-		b.WriteString("  baumkuchen serve [folder] [flags]\n")
-	case "build":
-		b.WriteString("  baumkuchen build [folder] [flags]\n")
-	case "bundle":
-		b.WriteString("  baumkuchen bundle [folder] --out FILE\n")
-	case "check":
-		b.WriteString("  baumkuchen check [folder] [flags]\n")
-	case "init":
-		b.WriteString("  baumkuchen init [folder] [flags]\n")
-	case "version":
-		b.WriteString("  baumkuchen version\n")
-	}
+	fmt.Fprintf(&b, "  baumkuchen %s\n", commandSynopsis[command])
 	b.WriteString("\nFlags:\n")
 	b.WriteString(flagLines(commandFlags[command]))
 	b.WriteString("\nGlobal flags:\n")
@@ -382,7 +390,7 @@ func flagLines(defs []flagDef) string {
 			name = "-" + d.short + ", " + name
 		}
 		if d.arg {
-			name += " FILE"
+			name += " " + d.meta
 		}
 		fmt.Fprintf(&b, "  %-22s %s\n", name, d.desc)
 	}

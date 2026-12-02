@@ -151,6 +151,11 @@ func StripBytes(whole []byte) []byte {
 // beside it is the one that is wanted, and two files of one name in a zip is
 // a thing to read twice.
 func addContent(zw *zip.Writer, dir string, extra map[string][]byte) (int, error) {
+	// the folder is often a link, and the walk does not follow one: without
+	// this, a linked folder gives a bundle with no posts in it
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
 	files, err := walk(dir)
 	if err != nil {
 		return 0, err

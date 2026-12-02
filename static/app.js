@@ -13,13 +13,26 @@
       name.textContent = t;
       btn.setAttribute('aria-label', 'Theme: ' + t + '. Press to change it.');
     };
-    show(localStorage.getItem('theme') || 'auto');
+    var stored = null;
+    try { stored = localStorage.getItem('theme'); } catch (e) {}
+    show(order.indexOf(stored) < 0 ? 'auto' : stored);
     btn.addEventListener('click', function () {
       var next = order[(order.indexOf(root.dataset.theme) + 1) % order.length];
       try { localStorage.setItem('theme', next); } catch (e) {}
       show(next);
     });
   }
+
+  /* Every picture in a post is a control: it can be reached with the Tab key
+     and opened with Enter or the space bar, not with a mouse only. This runs
+     before the slider, because the slider takes the depths that are not on
+     screen out of the page, and a picture that is not in the page is not
+     found. */
+  [].slice.call(document.querySelectorAll('.level img')).forEach(function (img) {
+    img.tabIndex = 0;
+    img.setAttribute('role', 'button');
+    img.setAttribute('aria-label', 'See the picture full screen');
+  });
 
   /* ---- depth slider ---- */
   var box = document.getElementById('levels');
@@ -475,16 +488,35 @@
     glide(+range.value, to);
   });
 
+  /* the text is measured again, with no animation, when its height changes
+     under it */
+  var relock = function () {
+    box.classList.add('no-anim');
+    lock(height(levels[cur]));
+    requestAnimationFrame(function () { box.classList.remove('no-anim'); });
+  };
+
   /* a resize changes how tall the text is */
   var timer;
   window.addEventListener('resize', function () {
     clearTimeout(timer);
-    timer = setTimeout(function () {
-      box.classList.add('no-anim');
-      lock(height(levels[cur]));
-      requestAnimationFrame(function () { box.classList.remove('no-anim'); });
-    }, 120);
+    timer = setTimeout(relock, 120);
   });
+
+  /* and so does a typeface that arrives after the first paint: the fallback
+     face sets wider or narrower, and the lines break in other places */
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(relock);
+  }
+
+  /* The italic is a file of its own, and a browser fetches it only when the
+     first italic word is drawn. That would be in the middle of a change of
+     depth, when a caption comes into view, and the words would change face
+     while they move. Ask for it now, so it is here before the reader moves. */
+  if (document.fonts && document.fonts.load) {
+    var face = getComputedStyle(box).fontFamily;
+    document.fonts.load('italic 1em ' + face).then(relock, function () {});
+  }
 })();
 
 /* Four Depths — the lightbox.
@@ -492,14 +524,6 @@
    no depth slider, and a picture there must open just the same. */
 (function () {
   var lb, pic, cap, shutBtn, opener;
-
-  /* Every picture in a post is a control: it can be reached with the Tab key
-     and opened with Enter or the space bar, not with a mouse only. */
-  [].slice.call(document.querySelectorAll('.level img')).forEach(function (img) {
-    img.tabIndex = 0;
-    img.setAttribute('role', 'button');
-    img.setAttribute('aria-label', 'See the picture full screen');
-  });
 
   function build() {
     lb = document.createElement('div');

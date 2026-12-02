@@ -253,3 +253,35 @@ func TestOpenOnAMarkedFileThatDoesNotMatch(t *testing.T) {
 		t.Error("a mark that does not match the file must give an error")
 	}
 }
+
+// A folder that is a link gives the same bundle as the folder it points at.
+func TestWriteFollowsALinkedFolder(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	program := write(t, dir, "baumkuchen", "the program itself\n")
+	content := t.TempDir()
+	write(t, content, "one.md", "# One\n")
+	link := filepath.Join(dir, "posts")
+	if err := os.Symlink(content, link); err != nil {
+		t.Skipf("this system makes no links: %v", err)
+	}
+	out := filepath.Join(dir, "baumkuchen-bundle")
+
+	// act
+	n, err := Write(program, out, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, _, err := Open(out)
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("%d file(s) went in, want 1", n)
+	}
+	if _, err := fs.ReadFile(files, Root+"/one.md"); err != nil {
+		t.Errorf("the post behind the link is not inside: %v", err)
+	}
+}

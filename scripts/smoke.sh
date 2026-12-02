@@ -78,7 +78,8 @@ mkdir -p "$work/away"
 # site at the root.
 ( cd "$work/away" && "$binary" build "$work/posts" --out "$work/site" ) >"$work/build.log" 2>&1 \
   || fail "the static build did not finish: $(cat "$work/build.log")"
-for f in index.html 404.html static/style.css static/app.js media/pic.jpg post/hello/index.html; do
+for f in index.html 404.html static/style.css static/app.js static/fonts/literata.woff2 static/fonts/jost.woff2 \
+  media/pic.jpg post/hello/index.html; do
   [ -f "$work/site/$f" ] || fail "the build did not write $f"
 done
 grep -q 'href="/post/hello"' "$work/site/index.html" || fail "the built index does not link to the post"
@@ -94,6 +95,8 @@ fi
   || fail "the build in a folder did not finish: $(cat "$work/build.log")"
 grep -q 'href="/baumkuchen/post/hello"' "$work/site-folder/index.html" \
   || fail "the built index does not carry the folder"
+grep -q 'href="/baumkuchen/static/fonts/literata.woff2"' "$work/site-folder/index.html" \
+  || fail "the typeface is not asked for from the folder"
 
 # ---- the check: the same report as text and as JSON ----
 ( cd "$work/away" && "$binary" check "$work/posts" ) >"$work/check.txt" 2>"$work/check.log" \
@@ -131,6 +134,7 @@ code() { curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port$1"; }
 [ "$(code /)" = "200" ] || fail "the index did not answer"
 [ "$(code /post/hello)" = "200" ] || fail "the post did not answer"
 [ "$(code /static/style.css)" = "200" ] || fail "the stylesheet did not answer"
+[ "$(code /static/fonts/literata.woff2)" = "200" ] || fail "the typeface did not answer"
 [ "$(code /media/pic.jpg)" = "200" ] || fail "the picture did not answer"
 [ "$(code /post/nothing-here)" = "404" ] || fail "a page that is not there answered"
 [ "$(code /not-a-page)" = "404" ] || fail "a stray address answered"

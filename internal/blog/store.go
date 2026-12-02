@@ -109,7 +109,6 @@ func (s *Store) Version() string {
 }
 
 // Refresh rereads the folder only when a file changed.
-
 func (s *Store) Refresh() error {
 	fp := s.fingerprint()
 	s.mu.RLock()
@@ -170,7 +169,6 @@ func (s *Store) Duplicates() []Duplicate {
 
 // Index gives what the running server shows: every post that carries a depth,
 // drafts among them.
-
 func (s *Store) Index() []*Post {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -178,7 +176,6 @@ func (s *Store) Index() []*Post {
 }
 
 // Published gives what the built site holds: the same list without the drafts.
-
 func (s *Store) Published() []*Post {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -192,7 +189,6 @@ func (s *Store) Published() []*Post {
 }
 
 // Drafts gives the posts held back from the built site.
-
 func (s *Store) Drafts() []*Post {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -208,7 +204,6 @@ func (s *Store) Drafts() []*Post {
 // splitPinned cuts a list in two at the point where the pinned pages end. The
 // list is already in that order, so this is one walk, and the index can put a
 // line between the two groups.
-
 func splitPinned(ps []*Post) (pinned, rest []*Post) {
 	for i, p := range ps {
 		if !p.Pinned {
@@ -219,7 +214,6 @@ func splitPinned(ps []*Post) (pinned, rest []*Post) {
 }
 
 // Incomplete gives the files that carry no depth, for the startup log.
-
 func (s *Store) Incomplete() []*Post {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

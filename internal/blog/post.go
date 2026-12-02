@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+// readingTime turns a word count into "0.2 min" or "8.8 min", at the usual
+// reading speed for prose of about 165 words a minute.
 func readingTime(words int) string {
 	const perMinute = 165.0
 	return fmt.Sprintf("%.1f min", float64(words)/perMinute)
@@ -16,7 +18,6 @@ func readingTime(words int) string {
 
 // cardTime is readingTime for the index, where a rounded zero shows as "<1",
 // because a card should not promise that a post takes no time at all.
-
 func cardTime(words int) string {
 	t := readingTime(words)
 	if strings.HasPrefix(t, "0.0 ") {
@@ -26,7 +27,6 @@ func cardTime(words int) string {
 }
 
 // Post is one markdown file from the posts folder.
-
 type Post struct {
 	Slug      string
 	Title     string
@@ -58,7 +58,6 @@ type Post struct {
 // Lead gives the one sentence version. A post that does not carry that depth
 // gives the shortest depth it has. A picture never reaches the card: the card
 // is a line of prose, and a full picture would swallow the index.
-
 func (p *Post) Lead() template.HTML {
 	for _, l := range p.Levels {
 		if l.Key == "sentence" {
@@ -75,7 +74,6 @@ var firstPara = regexp.MustCompile(`(?s)<p>.*?</p>`)
 
 // withoutPictures drops every paragraph that holds a picture. The picture and
 // its caption share one paragraph, so the caption goes with it.
-
 func withoutPictures(h template.HTML) template.HTML {
 	s := firstPara.ReplaceAllStringFunc(string(h), func(p string) string {
 		if strings.Contains(p, "<img") {
@@ -88,7 +86,6 @@ func withoutPictures(h template.HTML) template.HTML {
 
 // firstBlock keeps the opening paragraph only, so a card stays a card when the
 // shortest depth a post carries is a long one.
-
 func firstBlock(h template.HTML) template.HTML {
 	if m := firstPara.FindString(string(h)); m != "" {
 		return template.HTML(m)
@@ -97,11 +94,9 @@ func firstBlock(h template.HTML) template.HTML {
 }
 
 // Read gives the reading time of the whole post.
-
 func (p *Post) Read() string { return cardTime(p.Words()) }
 
 // WordRange gives the shortest and the longest depth, as "46–1446".
-
 func (p *Post) WordRange() string {
 	lo, hi := p.span()
 	if lo == hi {
@@ -111,7 +106,6 @@ func (p *Post) WordRange() string {
 }
 
 // ReadRange gives the reading time of those two depths, as "<1–7 min".
-
 func (p *Post) ReadRange() string {
 	lo, hi := p.span()
 	short, long := cardTime(lo), cardTime(hi)
@@ -122,7 +116,6 @@ func (p *Post) ReadRange() string {
 }
 
 // span gives the word count of the shortest and of the longest depth.
-
 func (p *Post) span() (int, int) {
 	if len(p.Levels) == 0 {
 		return 0, 0
@@ -139,8 +132,7 @@ func (p *Post) span() (int, int) {
 	return lo, hi
 }
 
-// Words gives the word count of the deepest level.
-
+// Words gives the word count of every depth, added together.
 func (p *Post) Words() int {
 	n := 0
 	for _, l := range p.Levels {

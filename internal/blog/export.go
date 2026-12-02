@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// export writes the whole site into dir as plain files, and gives the number
+// Export writes the whole site into dir as plain files, and gives the number
 // of files it wrote. A draft never reaches it, and neither does a file that
 // carries no depth.
 //
@@ -21,7 +21,6 @@ import (
 // rewrite rule. Nothing is deleted: the folder is made if it is not there, and
 // a file that is already there is written over. Removing an old build stays a
 // separate, deliberate step.
-// Export writes the whole site into dir as plain files.
 func (s *Site) Export(dir string) (int, error) {
 	return s.ExportWith(dir, false)
 }
@@ -108,7 +107,15 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+		hidden := name != "." && strings.HasPrefix(d.Name(), ".")
+		if d.IsDir() {
+			if hidden {
+				// a hidden folder is not walked, so nothing in it is published
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if hidden {
 			return nil
 		}
 		data, err := fs.ReadFile(s.media, name)
@@ -165,7 +172,8 @@ func CleanBuild(dir string) error {
 	if _, err := os.Stat(filepath.Join(dir, "index.html")); err != nil {
 		return fmt.Errorf("%s holds files but no index.html: it is not a build, so nothing was removed", dir)
 	}
-	for _, name := range []string{"index.html", "404.html"} {
+	// the favicon goes too: a build that has none now must not keep the old one
+	for _, name := range []string{"index.html", "404.html", "favicon.svg", "favicon.png", "favicon.ico"} {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
 			return err
 		}

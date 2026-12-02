@@ -135,3 +135,45 @@ base:
 # where the server listens
 addr: 127.0.0.1:8080
 `
+
+// starterPost is the one post the init command writes, so a new site has a
+// page to show. It carries all five depths, and it is the pattern for the
+// next one.
+const starterPost = `---
+tag: hello
+---
+
+# Hello
+
+# Sentence
+
+This is the first post of a new site, written at five lengths.
+
+# Paragraph
+
+This is the first post of a new site. It says the same thing five times, each time at a greater length, and the reader picks the length. Change it, or delete it and write your own.
+
+# Short
+
+This is the first post of a new site. A post is one markdown file with five headings in it: Sentence, Paragraph, Short, Medium and Long. Under each heading is the same idea, written at that length.
+
+The reader moves the slider and the page changes length. A post does not have to carry all five, but the check tells you which ones are missing.
+
+# Medium
+
+This is the first post of a new site. A post is one markdown file with five headings in it: Sentence, Paragraph, Short, Medium and Long. Under each heading is the same idea, written at that length.
+
+The lines at the top of the file are the front matter. A date is written as 2026-01-31; without one, the time of the file is used. A line that says draft: true holds the post back from the built site.
+
+Pictures go in a folder named images beside the posts, and a post asks for one at /media/ and its name.
+
+# Long
+
+This is the first post of a new site. A post is one markdown file with five headings in it: Sentence, Paragraph, Short, Medium and Long. Under each heading is the same idea, written at that length.
+
+The lines at the top of the file are the front matter. A date is written as 2026-01-31; without one, the time of the file is used. A line that says draft: true holds the post back from the built site.
+
+Pictures go in a folder named images beside the posts, and a post asks for one at /media/ and its name.
+
+Three commands do the rest. The serve command shows the site on this machine and refreshes the page when a file changes. The check command says what is wrong with the posts. The build command writes the site as plain files, ready to publish.
+`

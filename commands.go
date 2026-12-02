@@ -85,7 +85,12 @@ func (w *work) settings() (*settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	set, err := findSettings(w.cmd.globals.config, w.cmd.folder, bundled)
+	// the settings file travels with the posts, however the posts were named
+	folder := w.cmd.folder
+	if folder == "" {
+		folder = os.Getenv("BAUMKUCHEN_POSTS")
+	}
+	set, err := findSettings(w.cmd.globals.config, folder, bundled)
 	if err != nil {
 		return nil, err
 	}
@@ -129,13 +134,13 @@ func (w *work) postsFolder(set *settings) (folder string, inside bool, err error
 		if !content.NewDir(w.cmd.folder).Exists() {
 			return "", false, fmt.Errorf("no folder at %s", w.cmd.folder)
 		}
-		return w.cmd.folder, false, nil
+		return sitePosts(set, w.cmd.folder), false, nil
 	}
 	if env := os.Getenv("BAUMKUCHEN_POSTS"); env != "" {
 		if !content.NewDir(env).Exists() {
 			return "", false, fmt.Errorf("BAUMKUCHEN_POSTS: no folder at %s", env)
 		}
-		return env, false, nil
+		return sitePosts(set, env), false, nil
 	}
 	if set.file.Posts != "" {
 		folder = set.resolve(set.file.Posts)
@@ -144,6 +149,21 @@ func (w *work) postsFolder(set *settings) (folder string, inside bool, err error
 		}
 	}
 	return "", true, nil
+}
+
+// sitePosts gives the folder the posts are in, for a folder that was named.
+//
+// A folder that holds its own settings file is a site, as the init command
+// makes one: the file says where the posts are, and the pictures are beside
+// them. A folder without one is the posts themselves.
+func sitePosts(set *settings, folder string) string {
+	if filepath.Clean(set.dir) != filepath.Clean(folder) || set.file.Posts == "" {
+		return folder
+	}
+	if sub := set.resolve(set.file.Posts); content.NewDir(sub).Exists() {
+		return sub
+	}
+	return folder
 }
 
 // source says where the posts come from.
@@ -559,7 +579,16 @@ func (w *work) init() error {
 	if err := os.MkdirAll(posts, 0o755); err != nil {
 		return err
 	}
+	// a new site opens with one post in it, so the first page is not an empty
+	// one; a folder that holds writing already is left as it is
+	if hasMarkdown(posts) != nil {
+		first := filepath.Join(posts, "hello.md")
+		if err := os.WriteFile(first, []byte(starterPost), 0o644); err != nil {
+			return err
+		}
+	}
 	fmt.Fprintf(w.out, "wrote %s and the %s folder\n", path, posts)
+	fmt.Fprintf(w.out, "now run: baumkuchen serve %s\n", dir)
 	return nil
 }
 

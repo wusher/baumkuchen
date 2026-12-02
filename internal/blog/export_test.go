@@ -119,6 +119,33 @@ func TestExportCopiesPicturesInFolders(t *testing.T) {
 	}
 }
 
+// A hidden folder in the images folder is not published.
+func TestExportLeavesHiddenPictureFoldersOut(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
+	if err := os.MkdirAll(filepath.Join(dir, "images", ".trash"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "images", ".trash"), "old.jpg", "not really a picture")
+	write(t, filepath.Join(dir, "images"), "pic.jpg", "not really a picture")
+	site := testSite(t, dir)
+	out := t.TempDir()
+
+	// act
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+
+	// assert
+	if _, err := os.Stat(filepath.Join(out, "media", "pic.jpg")); err != nil {
+		t.Errorf("the picture was not copied: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "media", ".trash", "old.jpg")); err == nil {
+		t.Error("a picture in a hidden folder reached the build")
+	}
+}
+
 // A build with the drafts in it keeps them.
 func TestExportWithDrafts(t *testing.T) {
 	// arrange
@@ -146,6 +173,7 @@ func TestCleanBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, dir, "notes.txt", "a file of the writer's own")
+	write(t, dir, "favicon.png", "the icon of the earlier build")
 
 	// act
 	err := CleanBuild(dir)
@@ -156,6 +184,9 @@ func TestCleanBuild(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "index.html")); err == nil {
 		t.Error("the index of the earlier build is still there")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "favicon.png")); err == nil {
+		t.Error("the icon of the earlier build is still there")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "notes.txt")); err != nil {
 		t.Error("the clean took a file that was not the build's")

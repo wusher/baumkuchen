@@ -36,13 +36,11 @@ var levelSpec = []struct {
 // The five names above are the only headings that publish a depth. The one
 // alias here catches a common misspelling; the older, longer names
 // ("one sentence", "three paragraphs", "one page", "three pages") do not work.
-
 var headAlias = map[string]string{
 	"sentance": "sentence",
 }
 
 // Level is one depth of one post.
-
 type Level struct {
 	Key   string
 	Label string
@@ -51,9 +49,8 @@ type Level struct {
 	Read  string
 }
 
-// readingTime turns a word count into "0.2 min" or "8.8 min", at the usual
-// reading speed for prose of about 165 words a minute.
-
+// md turns the markdown of one depth into HTML. Raw HTML is let through,
+// because the writer of the posts is the owner of the site.
 var md = goldmark.New(
 	goldmark.WithExtensions(extension.Typographer, extension.Footnote, extension.Table),
 	goldmark.WithRendererOptions(gmhtml.WithUnsafe()),
@@ -93,7 +90,6 @@ func normalizeHead(s string) string {
 // picture, a list or a heading in the middle is still a picture, a list or a
 // heading. A block left open at the end of a depth is closed here. Nothing
 // inside a code fence is touched.
-
 func expandBlocks(src string) string {
 	lines := strings.Split(src, "\n")
 	out := make([]string, 0, len(lines)+4)
@@ -143,7 +139,6 @@ func expandBlocks(src string) string {
 
 // proseWords counts the words a reader reads, so a picture and its caption do
 // not swell the length of a depth. A caption is the italic line under a picture.
-
 func proseWords(src string) int {
 	n := 0
 	lines := strings.Split(src, "\n")
@@ -168,14 +163,12 @@ func proseWords(src string) int {
 }
 
 // section holds the raw markdown under one H2.
-
 type section struct {
 	head string
 	body []string
 }
 
 // splitFrontMatter reads the optional key: value block at the top of a file.
-
 func splitFrontMatter(src string) (map[string]string, string) {
 	meta := map[string]string{}
 	lines := strings.Split(src, "\n")
@@ -251,7 +244,6 @@ func depthName(v string) string {
 
 // truthy reads a front matter flag. A key that is absent, empty or anything
 // else is false, so a half-written line never publishes by mistake.
-
 func truthy(v string) bool {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "true", "yes", "on", "1":
@@ -363,5 +355,3 @@ func parsePost(src content.Source, file string) (*Post, error) {
 	p.Published = len(p.Levels) > 0
 	return p, nil
 }
-
-// Store keeps the parsed posts and reloads them when a file changes.

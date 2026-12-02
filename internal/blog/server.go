@@ -33,11 +33,8 @@ import (
 // that asks for them, and templates/ and static/ live at the top of the tree.
 type Config struct {
 	// Content is where the markdown and the pictures come from: a folder on
-	// disk, or files carried inside the program. When it is not given, the
-	// folder at Posts is read.
-	Content content.Source
-	// Posts is the folder with the markdown, when Content is not given.
-	Posts     string
+	// disk, or files carried inside the program.
+	Content   content.Source
 	Templates fs.FS // holds templates/*.html
 	Static    fs.FS // holds static/*
 	// Base is the folder the built site is published in, if it is not the
@@ -125,7 +122,7 @@ func New(cfg Config) (*Site, error) {
 	}
 	src := cfg.Content
 	if src == nil {
-		src = content.NewDir(cfg.Posts)
+		return nil, fmt.Errorf("no content to read")
 	}
 	media, err := src.Media()
 	if err != nil {
@@ -259,17 +256,6 @@ func (s *Site) routes() http.Handler {
 	mux.HandleFunc("/post/", s.handlePost)
 	mux.HandleFunc("/", s.handleIndex)
 	return mux
-}
-
-// Serve answers on addr until it cannot, or until the program is told to
-// stop. Ctrl+C lets the requests in flight finish before the server goes.
-func (s *Site) Serve(addr string) error {
-	ln, err := s.Listen(addr)
-	if err != nil {
-		return err
-	}
-	defer ln.Close()
-	return s.ServeOn(ln)
 }
 
 // Listen opens the socket and gives the listener back.

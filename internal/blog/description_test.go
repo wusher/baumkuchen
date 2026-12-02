@@ -1,6 +1,7 @@
 package blog
 
 import (
+	"github.com/wusher/baumkuchen/internal/content"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,7 +32,7 @@ func descSite(t *testing.T, description string) *Site {
 	write(t, dir, "one.md", "# One\n\n# Sentence\n\nA *plain* line & more.\n\n# Paragraph\n\nOther text.\n")
 	write(t, dir, "two.md", "# Two\n\n# Paragraph\n\nFirst here. Second here.\n")
 	root := os.DirFS("../..")
-	s, err := New(Config{Posts: dir, Templates: root, Static: root, Description: description})
+	s, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Description: description})
 	if err != nil {
 		t.Fatal(err)
 	}

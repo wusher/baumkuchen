@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"html/template"
 	"path"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -302,17 +301,6 @@ func truthy(v string) bool {
 		return true
 	}
 	return false
-}
-
-// ParsePost reads one markdown file from disk.
-func ParsePost(file string) (*Post, error) {
-	dir, name := filepath.Split(file)
-	p, err := parsePost(content.NewDir(dir), name)
-	if err != nil {
-		return nil, err
-	}
-	p.File = file
-	return p, nil
 }
 
 // parsePost reads one markdown file from a source and cuts it into depth

@@ -388,7 +388,7 @@ func siteFrom(t *testing.T, src content.Source) map[string]string {
 		t.Fatal(err)
 	}
 	out := t.TempDir()
-	if _, err := made.Export(out); err != nil {
+	if _, err := made.ExportWith(out, false); err != nil {
 		t.Fatal(err)
 	}
 	pages := map[string]string{}
@@ -420,7 +420,7 @@ func TestUndatedPostsKeepTheirFileTimeInsideTheBundle(t *testing.T) {
 
 	// act
 	disk := siteFrom(t, content.NewDir(folder))
-	if _, err := bundle.Write(exe, first, folder); err != nil {
+	if _, err := bundle.WriteWith(exe, first, folder, nil); err != nil {
 		t.Fatal(err)
 	}
 	files, ok, err := bundle.Open(first)
@@ -433,7 +433,7 @@ func TestUndatedPostsKeepTheirFileTimeInsideTheBundle(t *testing.T) {
 	if err := copyOut(files, bundle.Root, again); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bundle.Write(exe, second, again); err != nil {
+	if _, err := bundle.WriteWith(exe, second, again, nil); err != nil {
 		t.Fatal(err)
 	}
 	files2, ok, err := bundle.Open(second)

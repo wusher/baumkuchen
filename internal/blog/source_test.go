@@ -98,7 +98,7 @@ func TestFolderAndFileSetGiveTheSameSite(t *testing.T) {
 	dir := t.TempDir()
 	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
 	root := os.DirFS("../..")
-	onDisk, err := New(Config{Posts: dir, Templates: root, Static: root})
+	onDisk, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root})
 	if err != nil {
 		t.Fatal(err)
 	}

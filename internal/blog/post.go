@@ -105,10 +105,6 @@ func firstBlock(h template.HTML) template.HTML {
 	return h
 }
 
-// Read gives the reading time of the whole post.
-
-func (p *Post) Read() string { return cardTime(p.Words()) }
-
 // WordRange gives the shortest and the longest depth, as "46–1446".
 
 func (p *Post) WordRange() string {
@@ -146,16 +142,6 @@ func (p *Post) span() (int, int) {
 		}
 	}
 	return lo, hi
-}
-
-// Words gives the word count of the deepest level.
-
-func (p *Post) Words() int {
-	n := 0
-	for _, l := range p.Levels {
-		n += l.Words
-	}
-	return n
 }
 
 func (p *Post) DateText() string {

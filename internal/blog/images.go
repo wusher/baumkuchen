@@ -26,24 +26,6 @@ const (
 	jpegQuality = 82
 )
 
-// optimizeImage writes a copy of from at to, made smaller where it can be, and
-// gives the size of the source and the size of what it wrote.
-//
-// It never makes a file worse. A file it cannot read as a picture, a format it
-// does not encode, and a picture whose new form is no smaller are all copied
-// byte for byte. Only the build folder is written; the source is never touched.
-func optimizeImage(from, to string) (int64, int64, error) {
-	data, err := os.ReadFile(from)
-	if err != nil {
-		return 0, 0, fmt.Errorf("read %s: %w", filepath.Base(from), err)
-	}
-	src, dst, err := optimizeImageBytes(data, to)
-	if err != nil {
-		return 0, 0, err
-	}
-	return src, dst, nil
-}
-
 // optimizeImageBytes writes the bytes of a picture at to, made smaller where
 // it can be, and gives the size of what it was given and the size of what it
 // wrote.

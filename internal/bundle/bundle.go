@@ -30,16 +30,6 @@ const trailerSize = 32
 // Root is the folder inside the zip where the content sits.
 const Root = "content"
 
-// Write copies the program at exe to out, with the content in dir inside it,
-// and gives the number of files it put in.
-//
-// The zip is written the same way every time: the files in order, each with
-// the time of its file, so the same program and the same content give the
-// same file twice.
-func Write(exe, out, dir string) (int, error) {
-	return WriteWith(exe, out, dir, nil)
-}
-
 // WriteWith copies the program at exe to out, with the content in dir inside
 // it, and the named files beside it.
 //
@@ -116,17 +106,6 @@ func sortedNames(extra map[string][]byte) []string {
 	}
 	sort.Strings(names)
 	return names
-}
-
-// Strip gives the program at path with the content it carries taken away.
-//
-// A program that carries nothing comes back as it is.
-func Strip(path string) ([]byte, error) {
-	whole, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	return StripBytes(whole), nil
 }
 
 // StripBytes gives the program bytes with the content inside them taken away.

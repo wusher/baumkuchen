@@ -171,3 +171,22 @@ func TestPostDescriptionSentenceDepthIsPlain(t *testing.T) {
 		t.Fatalf("post description = %q, want %q", got, want)
 	}
 }
+
+// TestFirstSentence checks the first sentence is found past abbreviations and
+// that short sentences are kept.
+func TestFirstSentence(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"I met yesterday with Dr. Smith in the town. Then more.", "I met yesterday with Dr. Smith in the town."},
+		{"Dr. Smith found e.g. three good things. Then more.", "Dr. Smith found e.g. three good things."},
+		{"It works. The second sentence is here.", "It works."},
+		{"First here. Second here.", "First here."},
+		{"Version 2.0 is out now for all users. More.", "Version 2.0 is out now for all users."},
+		{"J. R. Smith left the U.S. in approx. May. Then more.", "J. R. Smith left the U.S. in approx. May."},
+		{"No stop here", "No stop here"},
+	}
+	for _, c := range cases {
+		if got := firstSentence(c.in); got != c.want {
+			t.Errorf("firstSentence(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

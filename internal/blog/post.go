@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 func readingTime(words int) string {
@@ -162,9 +163,34 @@ var (
 	tagRe      = regexp.MustCompile(`<[^>]*>`)
 )
 
-// minSentence is the length under which a first "sentence" is too short to be
-// one: "Dr." is a title, not a sentence, so the text runs on to the next stop.
-const minSentence = 20
+// abbreviations are the known words (lower case, without their stop) after
+// which a stop does not end a sentence. Initials such as "J." and dotted forms
+// such as "U.S." or "e.g." are recognised by their shape, not listed here.
+var abbreviations = map[string]bool{
+	// titles
+	"mr": true, "mrs": true, "ms": true, "dr": true, "prof": true, "sr": true,
+	"jr": true, "st": true, "mt": true, "rev": true, "hon": true, "gen": true,
+	"col": true, "capt": true, "lt": true, "sgt": true, "gov": true, "sen": true,
+	"rep": true, "pres": true,
+	// common words
+	"vs": true, "etc": true, "approx": true, "est": true, "fig": true,
+	"no": true, "vol": true, "ed": true, "eds": true, "al": true, "cf": true,
+	"inc": true, "ltd": true, "co": true, "corp": true, "dept": true,
+	// months
+	"jan": true, "feb": true, "mar": true, "apr": true, "jun": true, "jul": true,
+	"aug": true, "sep": true, "sept": true, "oct": true, "nov": true, "dec": true,
+}
+
+// isAbbreviation reports whether the word that ends at a stop is an
+// abbreviation, an initial or a dotted form, so the stop is not a sentence end.
+func isAbbreviation(word string) bool {
+	word = strings.ToLower(strings.TrimLeft(word, "\"'(["))
+	if strings.Contains(word, ".") || abbreviations[word] {
+		return true
+	}
+	r := []rune(word)
+	return len(r) == 1 && unicode.IsLetter(r[0])
+}
 
 // sentenceEnd finds a possible end of a sentence: a stop, then a space.
 var sentenceEnd = regexp.MustCompile(`[.!?]["')\]]*(\s|$)`)
@@ -180,16 +206,18 @@ func plainText(h template.HTML) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-// firstSentence cuts text after its first sentence. A sentence shorter than
-// minSentence characters, not counting its stop, runs on to the next one.
+// firstSentence cuts text after its first sentence: the first stop, then a
+// space, that does not follow an abbreviation. Text with none is kept whole.
 func firstSentence(s string) string {
-	from := 0
 	for _, loc := range sentenceEnd.FindAllStringSubmatchIndex(s, -1) {
-		end := loc[2]
-		if len([]rune(strings.TrimRight(s[:end], " .!?\"')]"))) < minSentence {
-			continue
+		before := s[:loc[0]]
+		if s[loc[0]] == '.' {
+			word := before[strings.LastIndexByte(before, ' ')+1:]
+			if isAbbreviation(word) {
+				continue
+			}
 		}
-		return strings.TrimSpace(s[from:end])
+		return strings.TrimSpace(s[:loc[2]])
 	}
 	return strings.TrimSpace(s)
 }

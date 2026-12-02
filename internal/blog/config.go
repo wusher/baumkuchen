@@ -19,6 +19,9 @@ type File struct {
 	Title string `yaml:"title"`
 	// Heading is the homepage h1. Empty hides it.
 	Heading string `yaml:"heading"`
+	// Description is the text of the description meta tag on the index and on
+	// every page that has none of its own. Empty means the default.
+	Description string `yaml:"description"`
 	// Favicon overrides favicon.svg in the posts folder with a local file.
 	Favicon string `yaml:"favicon"`
 	// Posts is the folder the markdown is read from.
@@ -42,6 +45,8 @@ func (f *File) Set(name, value string) {
 		f.Title = value
 	case "heading":
 		f.Heading = value
+	case "description":
+		f.Description = value
 	case "favicon":
 		f.Favicon = value
 	case "posts":
@@ -72,17 +77,21 @@ func Written(raw []byte) map[string]bool {
 	return out
 }
 
+// DefaultDescription is the description of a site that does not set one.
+const DefaultDescription = "A blog that lets you choose how deep you read: Sentence, Paragraph, Short, Medium or Long."
+
 // Defaults are what a site holds before its settings file is read.
 //
 // The address is the loopback one: a server that answers only this machine
 // is the safe first answer, and a writer who wants it on the network says so.
 func Defaults() File {
 	return File{
-		Title: "Four Depths",
-		Posts: "posts",
-		Dist:  "dist",
-		Base:  "",
-		Addr:  "127.0.0.1:8080",
+		Title:       "Four Depths",
+		Description: DefaultDescription,
+		Posts:       "posts",
+		Dist:        "dist",
+		Base:        "",
+		Addr:        "127.0.0.1:8080",
 	}
 }
 

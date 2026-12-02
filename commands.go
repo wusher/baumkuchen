@@ -315,6 +315,7 @@ func (w *work) site(drafts bool) (*blog.Site, error) {
 		Base:          set.file.Base,
 		Title:         set.file.Title,
 		Heading:       set.file.Heading,
+		Description:   set.file.Description,
 		Favicon:       iconName,
 		FaviconSource: icon,
 		LiveReload:    w.watching(),

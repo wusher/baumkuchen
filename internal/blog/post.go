@@ -3,6 +3,7 @@ package blog
 
 import (
 	"fmt"
+	"html"
 	"html/template"
 	"regexp"
 	"strings"
@@ -163,4 +164,37 @@ func (p *Post) DateText() string {
 	}
 	// the short month: "20 Aug 2026", which the page then sets in lower case
 	return p.Date.Format("2 Jan 2006")
+}
+
+var tagRe = regexp.MustCompile(`<[^>]*>`)
+
+// sentenceEnd finds the end of the first sentence: a stop, then a space.
+var sentenceEnd = regexp.MustCompile(`[.!?]["')\]]*(\s|$)`)
+
+// Description gives the text for the description meta tag of the post's page:
+// its Sentence depth as plain text, or the first sentence of its shortest
+// depth. A post with no text gives "".
+func (p *Post) Description() string {
+	plain := func(h template.HTML) string {
+		s := html.UnescapeString(tagRe.ReplaceAllString(string(withoutPictures(h)), " "))
+		return strings.Join(strings.Fields(s), " ")
+	}
+	for _, l := range p.Levels {
+		if l.Key == "sentence" {
+			if s := plain(l.HTML); s != "" {
+				return s
+			}
+		}
+	}
+	for _, l := range p.Levels {
+		s := plain(firstBlock(withoutPictures(l.HTML)))
+		if s == "" {
+			continue
+		}
+		if loc := sentenceEnd.FindStringSubmatchIndex(s); loc != nil {
+			s = s[:loc[2]]
+		}
+		return strings.TrimSpace(s)
+	}
+	return ""
 }

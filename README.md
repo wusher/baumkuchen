@@ -189,6 +189,8 @@ so the file can be short, or missing altogether.
 
     title: Four Depths     # the tab, and the wordmark
     heading: Read deeper  # the homepage heading; omit to hide it
+    description: "Read at your depth"
+                           # the meta description of the index; a post uses its Sentence
     favicon: ./my-icon.png # a local icon file; omit for favicon.svg in the posts
     posts: posts           # where the markdown is read from
     dist:  dist            # where the built site is written

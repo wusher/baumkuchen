@@ -48,6 +48,9 @@ type Config struct {
 	Title string
 	// Heading is the homepage h1. Empty hides it.
 	Heading string
+	// Description is the description meta tag of the index. Empty means
+	// DefaultDescription.
+	Description string
 	// Favicon is the picture on the tab, when the settings or a flag name
 	// one. It is empty when the picture in the writing is used.
 	Favicon string
@@ -82,22 +85,23 @@ type Config struct {
 
 // Site is one blog: the posts it has read, and the pages it can write.
 type Site struct {
-	store      *Store
-	pages      map[string]*template.Template
-	src        content.Source
-	media      fs.FS
-	templates  fs.FS
-	static     fs.FS
-	base       string
-	title      string
-	heading    string
-	favicon    favicon
-	liveReload bool
-	devFiles   bool
-	hideDrafts bool
-	devErrors  bool
-	info       *log.Logger
-	warn       *log.Logger
+	store       *Store
+	pages       map[string]*template.Template
+	src         content.Source
+	media       fs.FS
+	templates   fs.FS
+	static      fs.FS
+	base        string
+	title       string
+	heading     string
+	description string
+	favicon     favicon
+	liveReload  bool
+	devFiles    bool
+	hideDrafts  bool
+	devErrors   bool
+	info        *log.Logger
+	warn        *log.Logger
 
 	templatesMu     sync.RWMutex
 	templateVersion string
@@ -145,6 +149,7 @@ func New(cfg Config) (*Site, error) {
 		base:            cleanBase(cfg.Base),
 		title:           cfg.Title,
 		heading:         cfg.Heading,
+		description:     cfg.Description,
 		favicon:         icon,
 		liveReload:      cfg.LiveReload,
 		devFiles:        cfg.DevFiles,
@@ -194,8 +199,10 @@ type pageData struct {
 	// Site is the name of the whole site, for the tab and the wordmark.
 	Site    string
 	Heading string
-	Favicon string
-	Year    int
+	// Description is the text of the description meta tag.
+	Description string
+	Favicon     string
+	Year        int
 }
 
 // PostPath gives the address of a post: /post/ and then the slug as ONE path
@@ -368,6 +375,15 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 	data.Year = time.Now().Year()
 	data.Site = s.title
 	data.Heading = s.heading
+	data.Description = s.description
+	if data.Description == "" {
+		data.Description = DefaultDescription
+	}
+	if data.Post != nil {
+		if d := data.Post.Description(); d != "" {
+			data.Description = d
+		}
+	}
 	if s.favicon.name != "" {
 		data.Favicon = "/" + s.favicon.name
 	}

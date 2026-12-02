@@ -111,3 +111,34 @@ func TestTheHeaderIsOneCompactRowAndTheDockIsInIt(t *testing.T) {
 		t.Error("the depth name stays on the slider as its title, and no height is held for a hanging dock")
 	}
 }
+
+// The header ground is a little thin on every page with no script: the paper at
+// 85% over an 8px blur (the webkit name too), 95% where there is no blur, and
+// solid for a reader who asked for less transparency. The plain paper stays as
+// the ground of a browser that cannot mix colours. The measured check is in
+// scripts/sticky-browser.mjs.
+func TestTheHeaderGroundIsThinWithABlurAndAFallback(t *testing.T) {
+	css := read(t, "static/style.css")
+	for _, want := range []string{
+		"@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))",
+		"background: color-mix(in srgb, var(--paper) 85%, transparent);",
+		"-webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);",
+		"@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))",
+		"header.site { background: color-mix(in srgb, var(--paper) 95%, transparent); }",
+		"@media (prefers-reduced-transparency: reduce)",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("style.css lacks %q", want)
+		}
+	}
+	rt := css[strings.Index(css, "@media (prefers-reduced-transparency: reduce)"):]
+	rt = rt[:strings.Index(rt, "\n}\n")]
+	if !strings.Contains(rt, "background: var(--paper);") || !strings.Contains(rt, "backdrop-filter: none") {
+		t.Error("reduced transparency gives a solid ground and no blur")
+	}
+	// no script is needed: the ground is the stylesheet's, on every page
+	js := read(t, "static/app.js")
+	if strings.Contains(js, "scrolled") || strings.Contains(js, "backdrop") {
+		t.Error("the thin ground is the stylesheet's alone, with no scroll signal")
+	}
+}

@@ -27,6 +27,8 @@ const hdr = (page) => page.evaluate(() => {
   const c = getComputedStyle(document.querySelector('header.site'));
   return { top: r.top, left: r.left, width: r.width, bottom: r.bottom, bg: c.backgroundColor, z: +c.zIndex, pos: c.position };
 });
+// the alpha of a computed colour: rgb(...), rgba(...) or color(srgb r g b / a)
+const alphaOf = (c) => { const m = /\/\s*([\d.]+%?)\s*\)$/.exec(c) || /^rgba\(.*,\s*([\d.]+)\)$/.exec(c); if (!m) return 1; const v = m[1]; return v.endsWith('%') ? parseFloat(v) / 100 : parseFloat(v); };
 const settle = (page, ms = 900) => page.waitForTimeout(ms);
 const scrollTo = async (page, y) => { await page.evaluate((y) => window.scrollTo(0, y), y); await settle(page, 350); };
 
@@ -48,7 +50,7 @@ for (const w of [390, 800, 1280, 1920]) {
       if (scrollable > 100) check(await page.evaluate(() => scrollY) > 0, tag + ': page scrolled');
       check(Math.abs(h.top) < 0.5 && h.pos === 'sticky', tag + ': header at the top (top ' + h.top + ')');
       check(Math.abs(h.left - before.left) < 0.5 && Math.abs(h.width - before.width) < 0.5, tag + ': same width and edges');
-      check(!/rgba\(.*, 0\)$/.test(h.bg) && h.bg !== 'transparent', tag + ': solid ground ' + h.bg);
+      check(alphaOf(h.bg) >= 0.85 && h.bg !== 'transparent', tag + ': ground is the paper, a little thin (alpha ' + alphaOf(h.bg).toFixed(2) + ' >= 0.85) ' + h.bg);
       check(h.z > 0 && h.z < 100, tag + ': above text, below lightbox (z ' + h.z + ')');
       await page.context().close();
     }
@@ -316,6 +318,187 @@ if (FOOT) {
     }
   }
   console.log(rows.join('\n'));
+}
+
+// 11. the header ground is a little thin: no difference at the top, the page felt
+//     under it when scrolled, and the words on it still read (>= 4.5:1)
+{
+  const dec = await open(100, 100);
+  await dec.goto('about:blank');
+  // decode a PNG in a page and return what the colours are in each box
+  const pixels = (png, boxes) => dec.evaluate(async ({ b64, boxes }) => {
+    const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0);
+    const lum = (r, g, b) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    return boxes.map((bx) => {
+      const d = x.getImageData(Math.max(0, Math.floor(bx.x)), Math.max(0, Math.floor(bx.y)), Math.max(1, Math.ceil(bx.w)), Math.max(1, Math.ceil(bx.h))).data;
+      let lo = 9, hi = -1, rl = 9, rh = -1; const all = [];
+      for (let i = 0; i < d.length; i += 4) { const l = lum(d[i], d[i + 1], d[i + 2]); all.push(l); if (l < lo) lo = l; if (l > hi) hi = l; }
+      return { lums: [lo, hi] };
+    });
+  }, { b64: png.toString('base64'), boxes });
+  const tops = [];
+  // how far two pictures of the same place differ: the largest step in any colour, and how many pixels differ
+  const diff = (a, b) => dec.evaluate(async ({ a, b }) => {
+    const get = async (x) => { const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + x)).blob()); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0); return g.getImageData(0, 0, bmp.width, bmp.height).data; };
+    const [p, q] = [await get(a), await get(b)];
+    let max = 0, n = 0;
+    for (let i = 0; i < p.length; i += 4) { const d = Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])); if (d > 0) n++; if (d > max) max = d; }
+    return { max, n, total: p.length / 4 };
+  }, { a: a.toString('base64'), b: b.toString('base64') });
+  const lumOf = (rgb) => rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  // the ink colours of the words in the header, as rgb, and the boxes they sit in
+  const words = (page) => page.evaluate(() => {
+    const cv = document.createElement('canvas').getContext('2d');
+    const rgb = (c) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = '#000'; cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]]; };
+    const out = [];
+    for (const [name, sel] of [['wordmark', '.wordmark'], ['theme', '#theme'], ['theme-name', '#theme .theme-name'], ['depth-name', '#now .lbl'], ['shorter', '#shorter'], ['longer', '#longer']]) {
+      const e = document.querySelector('header.site ' + sel);
+      if (!e) continue;
+      const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+      if (cs.display === 'none' || r.width < 1 || r.height < 1 || e.disabled) continue;
+      out.push({ name, rgb: rgb(cs.color), box: { x: r.left, y: r.top, w: r.width, h: r.height } });
+    }
+    return out;
+  });
+  const bareHeader = '<style id="bare">header.site *, header.site { color: transparent !important; border-color: transparent !important; } header.site .theme .dot, header.site .track, header.site .step, header.site .range, header.site input { visibility: hidden !important; }</style>';
+  // the contrast of each word against the worst pixel under it, with the words taken away
+  const readable = async (page, what, floor) => {
+    const ws = await words(page);
+    await page.evaluate((h) => document.head.insertAdjacentHTML('beforeend', h), bareHeader);
+    await settle(page, 300);
+    const png = await page.screenshot();
+    await page.evaluate(() => document.getElementById('bare').remove());
+    const px = await pixels(png, ws.map((w) => w.box));
+    const rows = ws.map((w, i) => {
+      const [lo, hi] = px[i].lums, t = lumOf(w.rgb);
+      return { name: w.name, worst: Math.min(ratio(t, lo), ratio(t, hi)), lo, hi, t };
+    });
+    for (const r of rows) {
+      check(r.worst >= floor, what + ': ' + r.name + ' reads at ' + r.worst.toFixed(2) + ':1 (>= ' + floor + ')');
+      contrasts.push(what + ' ' + r.name + ' ' + r.worst.toFixed(2));
+    }
+  };
+  const contrasts = [];
+  // what a header is drawn over: put the middle of the header over the thing
+  const under = async (page, sel) => {
+    const ok = await page.evaluate((sel) => {
+      const es = [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().height > 20 && getComputedStyle(e).display !== 'none');
+      const e = es[Math.min(1, es.length - 1)];
+      if (!e) return false;
+      const h = document.querySelector('header.site').getBoundingClientRect().height;
+      const r = e.getBoundingClientRect();
+      window.scrollTo(0, scrollY + r.top + Math.min(r.height, 200) / 2 - h / 2);
+      return true;
+    }, sel);
+    await settle(page, 400);
+    return ok;
+  };
+  const pagesAll = [['index', '/'], ['post', POST], ['pinned', '/post/about'], ['404', '/no-such-page']];
+  const lab = {};
+  for (const w of [390, 1280]) {
+    for (const theme of ['light', 'dark']) {
+      for (const [pname, path] of pagesAll) {
+        const page = await open(w, 800, { colorScheme: theme });
+        await page.addInitScript((t) => { try { localStorage.setItem('theme', t); } catch (e) {} }, theme);
+        await page.goto(base + path);
+        await page.evaluate(() => document.fonts.ready);
+        await settle(page, 500);
+        const tag = w + 'px ' + theme + ' ' + pname;
+        const hb = await page.locator('header.site').boundingBox();
+        const clip = { x: 0, y: 0, width: w, height: Math.ceil(hb.height) + 2 };
+        // at the top the header looks the same as if its ground were solid
+        const thin = await page.screenshot({ clip });
+        // the bare ground between the wordmark and the button, with no word on it
+        const gap = await page.evaluate(() => { const a = document.querySelector('.wordmark').getBoundingClientRect(), b = document.querySelector('#theme').getBoundingClientRect(), h = document.querySelector('header.site').getBoundingClientRect(); return { x: a.right + 12, y: h.top + 2, width: Math.max(4, b.left - a.right - 24), height: h.height - 4 }; });
+        const thinGap = await page.screenshot({ clip: gap });
+        await page.addStyleTag({ content: 'header.site { background: var(--paper) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }' });
+        await settle(page, 600);
+        const solid = await page.screenshot({ clip });
+        const solidGap = await page.screenshot({ clip: gap });
+        const dg = await diff(thinGap, solidGap);
+        check(dg.max === 0, tag + ': at the top the bare ground is the very same colour as a solid one (largest step ' + dg.max + '/255)');
+        const df = await diff(thin, solid);
+        check(df.max <= 3 && df.n <= df.total * 0.03, tag + ': at the top the header looks the same as a solid one (under the words only, from text anti-aliasing: largest step ' + df.max + '/255 in ' + df.n + ' of ' + df.total + ' pixels)');
+        tops.push(tag + ' max=' + df.max + ' pixels=' + df.n + '/' + df.total);
+        if (shots) await page.screenshot({ path: shots + '/blur-' + w + '-' + theme + '-' + pname + '-top.png' });
+        await page.reload();
+        await page.evaluate(() => document.fonts.ready);
+        await settle(page, 500);
+        const scrollable = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+        await scrollTo(page, Math.min(600, Math.max(0, scrollable)));
+        const g = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('header.site')); return { bg: c.backgroundColor, bf: c.backdropFilter || c.webkitBackdropFilter }; });
+        check(alphaOf(g.bg) > 0.8 && alphaOf(g.bg) < 0.9 && /blur\(8px\)/.test(g.bf), tag + ': scrolled, the ground is thin (' + g.bg + ') with ' + g.bf);
+        if (shots) await page.screenshot({ path: shots + '/blur-' + w + '-' + theme + '-' + pname + '-scrolled.png' });
+        await page.context().close();
+      }
+    }
+  }
+  // the words over dark text, a picture, code: measured, both themes, both widths
+  for (const w of [390, 1280]) {
+    for (const theme of ['light', 'dark']) {
+      for (const [what, path, sel] of [['text', POST, '.level.is-active p, .level p'], ['black picture', '/post/code-and-pictures', 'img[src$="black.png"]'], ['white picture', '/post/code-and-pictures', 'img[src$="white.png"]'], ['code', '/post/code-and-pictures', 'pre']]) {
+        const page = await open(w, 800, { colorScheme: theme });
+        await page.addInitScript((t) => { try { localStorage.setItem('theme', t); localStorage.setItem('depth', 'pages'); } catch (e) {} }, theme);
+        await page.goto(base + path + '#long');
+        await page.evaluate(() => document.fonts.ready);
+        await settle(page, 600);
+        const tag = w + 'px ' + theme + ' over ' + what;
+        if (await under(page, sel)) {
+          await readable(page, tag, 4.5);
+          if (shots && what !== 'text') await page.screenshot({ path: shots + '/over-' + what.replace(' ', '-') + '-' + w + '-' + theme + '.png' });
+        } else console.log('skip ' + tag + ': nothing of the kind to go under the header');
+        await page.context().close();
+      }
+    }
+  }
+  // no script: sticky, thin, readable, with the picture not in the way
+  for (const w of [390, 1280]) {
+    for (const theme of ['light', 'dark']) {
+      const page = await open(w, 800, { colorScheme: theme, javaScriptEnabled: false });
+      await page.goto(base + '/post/code-and-pictures');
+      await settle(page, 600);
+      const tag = w + 'px ' + theme + ' no script';
+      check(Math.abs((await hdr(page)).top) < 0.5, tag + ': at the top the header is in place');
+      for (const [what, sel] of [['black picture', 'img[src$="black.png"]'], ['white picture', 'img[src$="white.png"]'], ['code', 'pre']]) {
+        if (await under(page, sel)) {
+          const h = await hdr(page);
+          check(Math.abs(h.top) < 0.5 && alphaOf(h.bg) < 0.9, tag + ' over ' + what + ': sticky and thin (top ' + h.top + ', ' + h.bg + ')');
+          await readable(page, tag + ' over ' + what, 4.5);
+          if (shots) await page.screenshot({ path: shots + '/nojs-' + what.replace(' ', '-') + '-' + w + '-' + theme + '.png' });
+        }
+      }
+      await page.context().close();
+    }
+  }
+  // the fall-backs: reduced transparency gives a solid ground and no blur; a
+  // browser with no blur gets the 95% rule (read from the stylesheet, since this
+  // browser has the blur and so never takes that rule)
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
+    await page.goto(base + POST);
+    await page.evaluate(() => document.fonts.ready);
+    await scrollTo(page, 600);
+    const on = await page.evaluate(() => matchMedia('(prefers-reduced-transparency: reduce)').matches);
+    const g = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('header.site')); return { bg: c.backgroundColor, bf: c.backdropFilter }; });
+    check(on && alphaOf(g.bg) === 1 && (g.bf === 'none' || !g.bf), 'reduced transparency (' + (on ? 'emulated' : 'NOT emulated') + '): the ground is solid ' + g.bg + ', filter ' + g.bf);
+    await ctx.close();
+    const page2 = await open(1280, 800);
+    await page2.goto(base + POST);
+    const rules = await page2.evaluate(() => { const out = []; const walk = (rs) => { for (const r of rs) { if (r.conditionText !== undefined && r.cssRules) { out.push(r.conditionText + ' => ' + [...r.cssRules].map((x) => x.cssText).join(' ')); walk(r.cssRules); } } }; for (const s of document.styleSheets) walk(s.cssRules); return out; });
+    const nb = rules.find((r) => /^not/.test(r) && /backdrop-filter/.test(r));
+    check(!!nb && /95%/.test(nb), 'the no-blur fall-back rule is the paper at 95%: ' + (nb || 'MISSING').slice(0, 160));
+    await page2.context().close();
+  }
+  console.log('TOP DIFFERENCES\n' + tops.join('\n'));
+  console.log('CONTRASTS\n' + contrasts.join('\n'));
+  await dec.context().close();
 }
 
 await browser.close();

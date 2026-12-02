@@ -401,7 +401,6 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 		data.Favicon = "/" + s.favicon.name
 	}
 	s.reloadTemplates()
-	s.reloadStylesheet()
 	s.templatesMu.RLock()
 	t, ok := s.pages[name]
 	s.templatesMu.RUnlock()

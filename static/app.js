@@ -194,11 +194,12 @@
   var put = function (raw) { range.value = raw; paint(raw); };
 
   var mark = function (i) {
+    /* the name is not drawn on a phone: the slider carries it instead, from
+       the first load, before the reader changes the depth */
+    range.title = names[i];
+    range.setAttribute('aria-valuetext', names[i]);
     if (label && label.textContent !== names[i]) {
       label.textContent = names[i];
-      /* the name is not drawn on a phone: the slider carries it instead */
-      range.title = names[i];
-      range.setAttribute('aria-valuetext', names[i]);
       count.textContent = sizes[i];
       now.classList.remove('bump');
       void now.offsetWidth;

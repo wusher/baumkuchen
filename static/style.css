@@ -156,10 +156,30 @@ header.site {
   height: var(--bar); padding-top: 0; padding-bottom: 0;
   border-bottom: 1px solid var(--rule); margin-bottom: 2.4rem;
   /* The header stays at the top of the window, with the column's width and
-     edges. Its ground is solid so the text does not show through. It is above
-     the text and below the lightbox (.lb, 100). */
+     edges. It is above the text and below the lightbox (.lb, 100). Its ground
+     is the paper, a little thin, so the page can be felt under it as it goes
+     past. It is always so, with no script: at the top there is only paper
+     under it, so paper over paper looks the same as a solid ground. The plain
+     paper here is what a browser gets that cannot mix colours. */
   position: sticky; top: 0; z-index: 20; background: var(--paper);
   transition: background-color .4s var(--ease), border-color .2s;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  header.site {
+    background: color-mix(in srgb, var(--paper) 85%, transparent);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+}
+/* no blur to quiet the text behind it: the ground is nearly solid */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  header.site { background: color-mix(in srgb, var(--paper) 95%, transparent); }
+}
+/* a reader who asked for less transparency gets none */
+@media (prefers-reduced-transparency: reduce) {
+  header.site {
+    background: var(--paper);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
 }
 /* The slider comes into the header here, between the wordmark and the button.
    The dock is a part of the row, not under it, so the header keeps its height.
@@ -174,6 +194,12 @@ header.site {
 .dock .depth-row { flex: 1; min-width: 0; }
 .dock .track { min-width: 120px; }
 .dock .now { margin: 0; text-align: right; white-space: nowrap; flex: none; }
+/* The words in the header sit over a ground a little thin, so over a dark
+   picture or a page of black text they take the stronger ink, not the muted
+   one or the accent: 4.5 to 1 against the worst the page can put under them,
+   in both themes. The accent still marks a hover. */
+header.site .theme, .dock .step, .dock .now { color: var(--ink-2); }
+header.site .theme:hover, .dock .step:hover:not(:disabled) { color: var(--accent); }
 /* the count and the time do not fit in the row */
 .dock .now .wc { display: none; }
 footer.site {

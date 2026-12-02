@@ -16,6 +16,12 @@ the writer keeps it. The program is told where it is.
 
 ![A post at its Paragraph depth, with the depth slider](docs/screenshot.png)
 
+The header stays at the top of the window. Past the slider on the page, the
+slider comes into the header, so the depth can change at any point of a long
+text.
+
+![A long post read far down, with the slider in the sticky header](docs/screenshot-sticky.png)
+
 ## The short version
 
     make setup                                      # the Go modules, and the link to the writing
@@ -727,7 +733,7 @@ reports and how it counts.
     templates/  layout, index, post, 404
     static/     one stylesheet, one script
     scripts/    the audit, the new draft, the link, the smoke test
-    docs/       the screenshot in this README
+    docs/       the screenshots in this README
     test-blog/  a second set of writing, made for the test
     posts/      a link to the writing, which lives outside this repository
     baumkuchen.yml  the settings

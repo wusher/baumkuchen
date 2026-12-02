@@ -43,8 +43,8 @@
      it. Wider is more words a line; 40rem is about 65 characters, 44rem about
      78. Change this one line and the whole page follows. */
   --measure: 40rem;
-  /* the height of the top row: the wordmark, the theme button and the crumb
-     all centre on it, so the three read as one line */
+  /* the height of the header row: the wordmark and the theme button centre on
+     it, and it is the smallest height of a thing to touch */
   --row: 1.8rem;
   --ease: cubic-bezier(.22,.72,.18,1);
 }
@@ -169,37 +169,17 @@ main { max-width: var(--measure); margin: 0 auto; padding: 0 1.4rem 6rem; }
 
 /* ---------- site chrome ---------- */
 header.site, footer.site {
-  max-width: var(--measure); margin: 0 auto; padding: 2.2rem 1.4rem 2.6rem;
+  max-width: var(--measure); margin: 0 auto; padding: 1.6rem 1.4rem;
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
 }
+/* The header and the footer are one pattern: the column's width and edges,
+   the same space, and a rule on the side that faces the text. The header stays
+   in the flow at every width, so the wordmark stands on the left edge of the
+   text and the theme button on the right edge. */
+header.site { padding-bottom: 1.2rem; border-bottom: 1px solid var(--rule); margin-bottom: 2.4rem; }
 footer.site {
   padding-top: 2rem; padding-bottom: 3rem; border-top: 1px solid var(--rule);
   justify-content: center;
-}
-
-/* Above the phone width the wordmark and the theme button leave the flow and
-   take the two top corners of the page. The header keeps no height of its own,
-   so everything below it can rise. The band itself must not catch a click that
-   belongs to the text under it; only its two children do. */
-@media (min-width: 621px) {
-  body { position: relative; }
-  header.site {
-    position: absolute; top: 0; left: 0; right: 0;
-    max-width: none; margin: 0; padding: 1.4rem 1.7rem;
-    pointer-events: none;
-  }
-  header.site > * { pointer-events: auto; }
-  /* between 621px and the width below, the corners still sit over the column,
-     so the text starts under them */
-  main { padding-top: 4rem; }
-}
-
-/* Wide enough that the 44rem column clears both corners: now the text can go
-   to the top, and its first line sits level with the wordmark. The crumb takes
-   the height of the top row, so the three items share one centre line. */
-@media (min-width: 1024px) {
-  main { padding-top: 1.4rem; }
-  .post > .crumb { display: flex; align-items: center; min-height: var(--row); }
 }
 footer.site p { margin: 0; color: var(--muted); font: 400 .9rem/1.5 var(--sans); letter-spacing: .03em; }
 .wordmark {
@@ -253,7 +233,7 @@ footer.site p { margin: 0; color: var(--muted); font: 400 .9rem/1.5 var(--sans);
   font: 400 1rem/1.5 var(--sans); letter-spacing: .03em;
   color: var(--ink-2); margin: 0;
 }
-.feed.pinned .card a:hover h2 { color: var(--accent); }
+.feed.pinned .card:hover h2 { color: var(--accent); }
 .feed.pinned .card .meta { margin: 0; }
 
 /* the room the label over the posts used to take */
@@ -267,28 +247,34 @@ footer.site p { margin: 0; color: var(--muted); font: 400 .9rem/1.5 var(--sans);
   border: 0; border-top: 1px solid var(--rule);
   margin: 1.4rem 0 0;
 }
-.card { padding: 1.9rem 0; }
-.card a { display: block; text-decoration: none; }
+.card { padding: 1.9rem 0; position: relative; }
+.card a { text-decoration: none; color: inherit; }
+/* the whole card is the link to the post: the title link stretches over it.
+   A link written in the lead sits above that, so it stays its own link; the
+   two never nest. */
+.card h2 a::after { content: ""; position: absolute; inset: 0; }
+.card .lead a { position: relative; z-index: 1; text-decoration: underline; }
+.card .lead a:hover { color: var(--accent); }
 /* the sentence depth stands under the title: the shortest version of the
    post is its own preview. It is held to three lines, so the feed stays a
    feed and the post keeps the rest. */
-.card a .lead {
+.card .lead {
   margin: .45rem 0 0; color: var(--muted);
   font-size: 1rem; line-height: 1.6;
   display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 3; overflow: hidden;
 }
-.card a .lead p { margin: 0; }
+.card .lead p { margin: 0; }
 .card h2 {
   font-size: 1.6rem; margin: 0;
   transition: color .25s var(--ease);
 }
-.card a:hover h2 { color: var(--accent); }
+.card:hover h2 { color: var(--accent); }
 .card .lead, .card .empty { margin: 0; color: var(--muted); }
 /* a lead that is a quotation keeps the card flat: no rule, no extra space */
 .card .lead blockquote { margin: 0; padding: 0; border: 0; font-style: italic; }
 /* a lead that was centred on its page lines up with the other cards here */
-.card a .lead .center { text-align: left; }
+.card .lead .center { text-align: left; }
 .card .lead blockquote p + p { margin-top: .35rem; font-style: normal; font-size: .92em; }
 .meta {
   display: flex; flex-wrap: wrap; gap: .9rem; margin: .85rem 0 0;

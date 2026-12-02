@@ -4,8 +4,8 @@ package blog
 
 import (
 	"bytes"
-	"fmt"
-	"os"
+	"errors"
+	"io"
 
 	"gopkg.in/yaml.v3"
 )
@@ -17,6 +17,9 @@ type File struct {
 	Title string `yaml:"title"`
 	// Heading is the homepage h1. Empty hides it.
 	Heading string `yaml:"heading"`
+	// Description is the text of the description meta tag on the index and on
+	// every page that has none of its own. Empty means the default.
+	Description string `yaml:"description"`
 	// Favicon overrides favicon.svg in the posts folder with a local file.
 	Favicon string `yaml:"favicon"`
 	// Posts is the folder the markdown is read from.
@@ -40,6 +43,8 @@ func (f *File) Set(name, value string) {
 		f.Title = value
 	case "heading":
 		f.Heading = value
+	case "description":
+		f.Description = value
 	case "favicon":
 		f.Favicon = value
 	case "posts":
@@ -53,43 +58,93 @@ func (f *File) Set(name, value string) {
 	}
 }
 
+// Written gives the names of the settings a file wrote down.
+//
+// A setting that is not in the file is not written: only the default in the
+// code stands for it. This tells the two apart, so a caller knows whether a
+// line was chosen or only inherited.
+func Written(raw []byte) map[string]bool {
+	out := map[string]bool{}
+	var fields map[string]yaml.Node
+	if err := yaml.Unmarshal(raw, &fields); err != nil {
+		return out
+	}
+	for name := range fields {
+		out[name] = true
+	}
+	return out
+}
+
+// DefaultDescription is the description of a site that does not set one.
+const DefaultDescription = "A blog that lets you choose how deep you read: Sentence, Paragraph, Short, Medium or Long."
+
 // Defaults are what a site holds before its settings file is read.
 //
 // The address is the loopback one: a server that answers only this machine
 // is the safe first answer, and a writer who wants it on the network says so.
 func Defaults() File {
 	return File{
-		Title: "Four Depths",
-		Posts: "posts",
-		Dist:  "dist",
-		Base:  "",
-		Addr:  "127.0.0.1:8080",
+		Title:       "Four Depths",
+		Description: DefaultDescription,
+		Posts:       "posts",
+		Dist:        "dist",
+		Base:        "",
+		Addr:        "127.0.0.1:8080",
 	}
 }
 
-// LoadFile reads the settings, on top of the defaults. A file that is not
-// there is not a fault: the defaults stand, and the caller is told so it can
-// keep quiet or say something.
-func LoadFile(path string) (File, bool, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return Defaults(), false, nil
+// WithFavicon gives the settings file with the picture on the tab changed.
+//
+// The file is read and written as YAML, so the comments in it stay. The
+// picture is named by the name it has inside the program: a program that
+// carries its settings carries the picture with it, and the picture is read
+// from there.
+//
+// A file with no picture on the tab in it is given one.
+func WithFavicon(raw []byte, name string) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		// an empty file: there is nothing to change, and the picture is
+		// the one in the writing
+		return raw, nil
+	}
+	mapping := doc.Content[0]
+	found := false
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		key := mapping.Content[i]
+		if key.Value != "favicon" {
+			continue
 		}
-		return Defaults(), false, err
+		value := mapping.Content[i+1]
+		value.Kind = yaml.ScalarNode
+		value.Tag = "!!str"
+		value.Value = name
+		value.Content = nil
+		value.Style = 0
+		found = true
 	}
-	file, err := Load(raw)
+	if !found {
+		mapping.Content = append(mapping.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "favicon"},
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: name})
+	}
+	out, err := yaml.Marshal(&doc)
 	if err != nil {
-		return Defaults(), true, fmt.Errorf("%s: %w", path, err)
+		return nil, err
 	}
-	return file, true, nil
+	return out, nil
 }
 
 // Load reads the settings from what is written, on top of the defaults. It is
 // how the settings inside the program are read: the same file, wherever it
 // came from.
 //
-// An empty file is a legal file: it says nothing, so the defaults stand.
+// An empty file is a legal file: it says nothing, so the defaults stand. So is
+// a file of only comments and blank lines: the decoder reports the end of the
+// stream, and with no setting in it that is the same as an empty file.
 func Load(raw []byte) (File, error) {
 	file := Defaults()
 	if len(bytes.TrimSpace(raw)) == 0 {
@@ -100,6 +155,9 @@ func Load(raw []byte) (File, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
 	if err := dec.Decode(&file); err != nil {
+		if errors.Is(err, io.EOF) {
+			return Defaults(), nil
+		}
 		return Defaults(), err
 	}
 	return file, nil

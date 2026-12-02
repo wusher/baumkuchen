@@ -105,6 +105,53 @@ func TestWriteIsTheSameEveryTime(t *testing.T) {
 	}
 }
 
+// A bundle written over the program itself is the program with the writing
+// in it, and not the program with the writing in it twice: the old content is
+// taken away before the new one goes in.
+func TestWriteOverTheProgramItself(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	program := write(t, dir, "baumkuchen", "the program itself\n")
+	content := t.TempDir()
+	write(t, content, "one.md", "# One\n")
+
+	// act
+	if _, err := Write(program, program, content); err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.Stat(program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Write(program, program, content); err != nil {
+		t.Fatal(err)
+	}
+	second, err := os.Stat(program)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// assert
+	if second.Size() != first.Size() {
+		t.Errorf("the bundle written over itself is %d bytes, want %d: the old content is still in it",
+			second.Size(), first.Size())
+	}
+	files, ok, err := Open(program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("the program says it holds nothing")
+	}
+	data, err := fs.ReadFile(files, Root+"/one.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "# One\n" {
+		t.Errorf("the file came back as %q", data)
+	}
+}
+
 // A bundle of a bundle carries one set of content, not two: the old one is
 // taken away before the new one goes in.
 func TestWriteStripsTheOldBundle(t *testing.T) {
@@ -254,34 +301,147 @@ func TestOpenOnAMarkedFileThatDoesNotMatch(t *testing.T) {
 	}
 }
 
-// A folder that is a link gives the same bundle as the folder it points at.
-func TestWriteFollowsALinkedFolder(t *testing.T) {
-	// arrange
+// A link to a file is carried as the file it points at, so the bundle holds
+// every post the folder lists.
+func TestTheBundleCarriesALinkedFile(t *testing.T) {
 	dir := t.TempDir()
-	program := write(t, dir, "baumkuchen", "the program itself\n")
+	program := write(t, dir, "baumkuchen", "program\n")
+	outside := t.TempDir()
+	target := write(t, outside, "linked.md", "# Linked\n")
 	content := t.TempDir()
 	write(t, content, "one.md", "# One\n")
-	link := filepath.Join(dir, "posts")
-	if err := os.Symlink(content, link); err != nil {
-		t.Skipf("this system makes no links: %v", err)
+	if err := os.Symlink(target, filepath.Join(content, "two.md")); err != nil {
+		t.Skip("links are not available:", err)
 	}
-	out := filepath.Join(dir, "baumkuchen-bundle")
+	out := filepath.Join(dir, "b")
 
-	// act
-	n, err := Write(program, out, link)
+	n, err := Write(program, out, content)
 	if err != nil {
 		t.Fatal(err)
 	}
 	files, _, err := Open(out)
-
-	// assert
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 {
-		t.Errorf("%d file(s) went in, want 1", n)
+	data, err := fs.ReadFile(files, Root+"/two.md")
+	if err != nil || string(data) != "# Linked\n" {
+		t.Errorf("the linked file came back as %q, %v", data, err)
 	}
-	if _, err := fs.ReadFile(files, Root+"/one.md"); err != nil {
-		t.Errorf("the post behind the link is not inside: %v", err)
+	if n != 2 {
+		t.Errorf("%d file(s) went in, want 2", n)
 	}
+}
+
+// A folder that is only links, and is itself a link, still bundles.
+func TestTheBundleCarriesAFolderOfLinks(t *testing.T) {
+	dir := t.TempDir()
+	program := write(t, dir, "baumkuchen", "program\n")
+	outside := t.TempDir()
+	target := write(t, outside, "a.md", "# A\n")
+	real := t.TempDir()
+	if err := os.Symlink(target, filepath.Join(real, "a.md")); err != nil {
+		t.Skip("links are not available:", err)
+	}
+	folderLink := filepath.Join(dir, "posts")
+	if err := os.Symlink(real, folderLink); err != nil {
+		t.Fatal(err)
+	}
+	n, err := Write(program, filepath.Join(dir, "b"), folderLink)
+	if err != nil || n != 1 {
+		t.Fatalf("n=%d err=%v, want 1 file", n, err)
+	}
+}
+
+// A link that cannot be carried fails the bundle and is named, rather than
+// being left out of one that says it worked.
+func TestTheBundleNamesALinkItCannotCarry(t *testing.T) {
+	cases := map[string]func(t *testing.T, content string){
+		"dangling": func(t *testing.T, content string) {
+			_ = os.Symlink(filepath.Join(content, "nowhere.md"), filepath.Join(content, "gone.md"))
+		},
+		"folder": func(t *testing.T, content string) {
+			_ = os.Symlink(t.TempDir(), filepath.Join(content, "gone.md"))
+		},
+		"unreadable loop": func(t *testing.T, content string) {
+			_ = os.Symlink("gone.md", filepath.Join(content, "gone.md"))
+		},
+	}
+	for name, mk := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			program := write(t, dir, "baumkuchen", "program\n")
+			content := t.TempDir()
+			write(t, content, "one.md", "# One\n")
+			mk(t, content)
+			_, err := Write(program, filepath.Join(dir, "b"), content)
+			if err == nil || !strings.Contains(err.Error(), "gone.md") {
+				t.Errorf("error %v should name gone.md", err)
+			}
+		})
+	}
+}
+
+// A bundle written inside the folder it reads must not carry the bundle
+// before it: two runs over a folder, reached by a link, give the same file.
+func TestWriteInsideItsOwnFolderDoesNotCarryTheLastBundle(t *testing.T) {
+	// arrange
+	root := t.TempDir()
+	program := write(t, root, "baumkuchen", "the program itself\n")
+	real := filepath.Join(root, "real")
+	write(t, real, "one.md", "# One\n")
+	write(t, real, filepath.Join("posts", "two.md"), "# Two\n")
+	link := filepath.Join(root, "site")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(link, "posts", "bin")
+	byRealPath := filepath.Join(real, "posts", "bin")
+
+	// act
+	n1, err := Write(program, out, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n2, err := Write(program, out, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a third run that names the same file by its real path
+	n3, err := Write(program, byRealPath, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	third, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// assert
+	if n1 != 2 || n2 != 2 || n3 != 2 {
+		t.Errorf("%d, %d and %d file(s) went in, want 2 each time", n1, n2, n3)
+	}
+	if string(first) != string(second) || string(first) != string(third) {
+		t.Errorf("the bundle changed between runs: %d, %d and %d bytes", len(first), len(second), len(third))
+	}
+	files, ok, err := Open(out)
+	if err != nil || !ok {
+		t.Fatalf("open: ok=%v err=%v", ok, err)
+	}
+	if _, err := fs.Stat(files, Root+"/posts/bin"); err == nil {
+		t.Error("the last bundle is inside the next one")
+	}
+}
+
+// Write copies the program at exe to out, with the content in dir inside it.
+// Only the tests use it; the program calls WriteWith.
+func Write(exe, out, dir string) (int, error) {
+	return WriteWith(exe, out, dir, nil)
 }

@@ -7,6 +7,10 @@
 # the name of the site, in the tab and as the wordmark
 title: Four Depths
 
+# the description search engines and link previews show on the index; a post
+# shows its own Sentence instead
+description: "A blog that lets you choose how deep you read: Sentence, Paragraph, Short, Medium or Long."
+
 # the optional homepage heading and local favicon override
 # heading: Choose how deep to read
 # favicon: ./my-icon.png

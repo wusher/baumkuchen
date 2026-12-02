@@ -16,6 +16,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path"
@@ -32,11 +33,8 @@ import (
 // that asks for them, and templates/ and static/ live at the top of the tree.
 type Config struct {
 	// Content is where the markdown and the pictures come from: a folder on
-	// disk, or files carried inside the program. When it is not given, the
-	// folder at Posts is read.
-	Content content.Source
-	// Posts is the folder with the markdown, when Content is not given.
-	Posts     string
+	// disk, or files carried inside the program.
+	Content   content.Source
 	Templates fs.FS // holds templates/*.html
 	Static    fs.FS // holds static/*
 	// Base is the folder the built site is published in, if it is not the
@@ -47,8 +45,18 @@ type Config struct {
 	Title string
 	// Heading is the homepage h1. Empty hides it.
 	Heading string
-	// Favicon is a local file to use instead of the icon in the posts folder.
+	// Description is the description meta tag of the index. Empty means
+	// DefaultDescription.
+	Description string
+	// Favicon is the picture on the tab, when the settings or a flag name
+	// one. It is empty when the picture in the writing is used.
 	Favicon string
+	// FaviconSource says where the picture named by Favicon is read from: a
+	// folder on the disk of the machine, or the files carried inside the
+	// program. A bundle carries its picture with it, and the picture is
+	// read from there and not from the disk of the machine it runs on.
+	// When it is not given, the picture is read from the content.
+	FaviconSource content.Source
 	// LiveReload tells an open browser when the writing changes, so that an
 	// edited post refreshes the page instead of waiting for the writer to
 	// press the button. The running server always does this.
@@ -64,41 +72,68 @@ type Config struct {
 	// DevErrors shows a page that failed to render, with the error on it,
 	// rather than a log line and an empty page.
 	DevErrors bool
+	// Info says what is happening, as the site goes along. It is thrown away
+	// when the program is asked to be quiet.
+	Info *log.Logger
+	// Warn says what is wrong with the posts. It is never thrown away: a
+	// warning is a thing the writer has to know.
+	Warn *log.Logger
 }
 
 // Site is one blog: the posts it has read, and the pages it can write.
 type Site struct {
-	store      *Store
-	pages      map[string]*template.Template
-	src        content.Source
-	media      fs.FS
-	templates  fs.FS
-	static     fs.FS
-	base       string
-	title      string
-	heading    string
-	favicon    favicon
-	liveReload bool
-	devFiles   bool
-	hideDrafts bool
-	devErrors  bool
+	store       *Store
+	pages       map[string]*template.Template
+	src         content.Source
+	media       fs.FS
+	templates   fs.FS
+	static      fs.FS
+	base        string
+	title       string
+	heading     string
+	description string
+	favicon     favicon
+	liveReload  bool
+	devFiles    bool
+	hideDrafts  bool
+	devErrors   bool
+	info        *log.Logger
+	warn        *log.Logger
 
 	templatesMu     sync.RWMutex
 	templateVersion string
 	templateSeen    string
+	// cssVersion is the mark of the stylesheet. It is read once, because the
+	// stylesheet inside the program cannot change; the development mode
+	// reads it again, because there it comes from disk.
+	cssVersion string
 }
 
 // New reads the posts and builds the pages.
 func New(cfg Config) (*Site, error) {
+	// A site that was made without a logger says nothing: the log of the
+	// program is the one that says what is happening, and the one that says
+	// what is wrong.
+	if cfg.Info == nil {
+		cfg.Info = log.New(io.Discard, "", 0)
+	}
+	// The default is applied here, once, so every page reads one value.
+	description := cfg.Description
+	if description == "" {
+		description = DefaultDescription
+	}
+	if cfg.Warn == nil {
+		cfg.Warn = log.New(io.Discard, "", 0)
+	}
 	src := cfg.Content
 	if src == nil {
-		src = content.NewDir(cfg.Posts)
+		return nil, fmt.Errorf("no content to read")
 	}
 	media, err := src.Media()
 	if err != nil {
 		return nil, fmt.Errorf("read the pictures: %w", err)
 	}
-	icon, err := loadFavicon(src, cfg.Favicon)
+	icon, err := loadFavicon(src, cfg.FaviconSource, cfg.Favicon)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +145,12 @@ func New(cfg Config) (*Site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read templates: %w", err)
 	}
+	cssVersion, err := filesVersion(cfg.Static, "static/*.css")
+	if err != nil {
+		return nil, fmt.Errorf("read stylesheet: %w", err)
+	}
 	s := &Site{
+		cssVersion:      cssVersion,
 		store:           NewStoreFrom(src),
 		pages:           pages,
 		src:             src,
@@ -120,18 +160,34 @@ func New(cfg Config) (*Site, error) {
 		base:            cleanBase(cfg.Base),
 		title:           cfg.Title,
 		heading:         cfg.Heading,
+		description:     description,
 		favicon:         icon,
 		liveReload:      cfg.LiveReload,
 		devFiles:        cfg.DevFiles,
 		hideDrafts:      cfg.HideDrafts,
 		devErrors:       cfg.DevErrors,
+		info:            cfg.Info,
+		warn:            cfg.Warn,
 		templateVersion: templateVersion,
 		templateSeen:    templateVersion,
 	}
+	s.store.warn = cfg.Warn
 	if err = s.store.Refresh(); err != nil {
 		return nil, fmt.Errorf("read posts: %w", err)
 	}
 	return s, nil
+}
+
+// say says what is happening, as the site goes along.
+//
+// The quiet flag of the program hides it.
+func (s *Site) say(format string, args ...any) {
+	s.info.Printf(format, args...)
+}
+
+// warn says what is wrong with the posts. It is never hidden.
+func (s *Site) warnf(format string, args ...any) {
+	s.warn.Printf(format, args...)
 }
 
 // Counts gives what the command prints when it starts.
@@ -154,16 +210,28 @@ type pageData struct {
 	// Site is the name of the whole site, for the tab and the wordmark.
 	Site    string
 	Heading string
-	Favicon string
-	Year    int
+	// Description is the text of the description meta tag.
+	Description string
+	Favicon     string
+	Year        int
+}
+
+// PostPath gives the address of a post: /post/ and then the slug as ONE path
+// segment. A slug is a file name, so it may hold a #, a ?, a %, a space or a
+// letter outside ASCII; each is escaped so a browser reads the whole slug as
+// the path and never as a fragment, a query or an escape. The slug itself is
+// kept as it is for the lookup and for the folder an export writes.
+func PostPath(slug string) string {
+	return "/post/" + url.PathEscape(slug)
 }
 
 // buildPages joins each page to the layout in its own template set,
 // because every page file gives its content the same name.
 func buildPages(files fs.FS) (map[string]*template.Template, error) {
 	funcs := template.FuncMap{
-		"join": strings.Join,
-		"dec":  func(n int) int { return n - 1 },
+		"join":     strings.Join,
+		"dec":      func(n int) int { return n - 1 },
+		"postPath": PostPath,
 	}
 	pages := map[string]*template.Template{}
 	for _, name := range []string{"index.html", "post.html", "404.html"} {
@@ -195,17 +263,6 @@ func (s *Site) routes() http.Handler {
 	return mux
 }
 
-// Serve answers on addr until it cannot, or until the program is told to
-// stop. Ctrl+C lets the requests in flight finish before the server goes.
-func (s *Site) Serve(addr string) error {
-	ln, err := s.Listen(addr)
-	if err != nil {
-		return err
-	}
-	defer ln.Close()
-	return s.ServeOn(ln)
-}
-
 // Listen opens the socket and gives the listener back.
 //
 // The socket is opened before anything is served, so the address is known
@@ -232,7 +289,7 @@ func (s *Site) ServeOn(ln net.Listener) error {
 	case err := <-failed:
 		return err
 	case <-ctx.Done():
-		log.Printf("stopping")
+		s.say("stopping")
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -260,7 +317,7 @@ func filesOnly(files fs.FS) http.Handler {
 
 func (s *Site) reload() {
 	if err := s.store.Refresh(); err != nil {
-		log.Printf("reload: %v", err)
+		s.warnf("reload: %v", err)
 	}
 }
 
@@ -276,7 +333,7 @@ func (s *Site) reloadTemplates() {
 	}
 	version, err := filesVersion(s.templates, "templates/*.html")
 	if err != nil {
-		log.Printf("reload templates: %v", err)
+		s.warnf("reload templates: %v", err)
 		return
 	}
 
@@ -288,11 +345,27 @@ func (s *Site) reloadTemplates() {
 	s.templateSeen = version
 	pages, err := buildPages(s.templates)
 	if err != nil {
-		log.Printf("reload templates: %v", err)
+		s.warnf("reload templates: %v", err)
 		return
 	}
 	s.pages = pages
 	s.templateVersion = version
+}
+
+// reloadStylesheet reads the mark of the stylesheet again, but only in the
+// development mode: the stylesheet inside the program never changes.
+func (s *Site) reloadStylesheet() {
+	if !s.devFiles {
+		return
+	}
+	version, err := filesVersion(s.static, "static/*.css")
+	if err != nil {
+		s.warnf("reload stylesheet: %v", err)
+		return
+	}
+	s.templatesMu.Lock()
+	s.cssVersion = version
+	s.templatesMu.Unlock()
 }
 
 func filesVersion(files fs.FS, pattern string) (string, error) {
@@ -318,10 +391,17 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 	data.Year = time.Now().Year()
 	data.Site = s.title
 	data.Heading = s.heading
+	data.Description = s.description
+	if data.Post != nil {
+		if d := data.Post.Description(); d != "" {
+			data.Description = d
+		}
+	}
 	if s.favicon.name != "" {
 		data.Favicon = "/" + s.favicon.name
 	}
 	s.reloadTemplates()
+	s.reloadStylesheet()
 	s.templatesMu.RLock()
 	t, ok := s.pages[name]
 	s.templatesMu.RUnlock()
@@ -337,7 +417,7 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 func (s *Site) render(w http.ResponseWriter, status int, name string, data pageData) {
 	var page bytes.Buffer
 	if err := s.renderTo(&page, name, data); err != nil {
-		log.Printf("render %s: %v", name, err)
+		s.warnf("render %s: %v", name, err)
 		// the writer at the desk gets the error; anyone else gets no detail
 		msg := "internal server error"
 		if s.devErrors {
@@ -365,12 +445,9 @@ func (s *Site) render(w http.ResponseWriter, status int, name string, data pageD
 // writer happens to ask for.
 func (s *Site) handleLiveReload(w http.ResponseWriter, _ *http.Request) {
 	s.reloadTemplates()
-	cssVersion, err := filesVersion(s.static, "static/*.css")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	s.reloadStylesheet()
 	s.templatesMu.RLock()
+	cssVersion := s.cssVersion
 	templateVersion := s.templateVersion
 	s.templatesMu.RUnlock()
 	w.Header().Set("Cache-Control", "no-store")

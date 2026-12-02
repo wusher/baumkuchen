@@ -5,34 +5,50 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 )
 
-// Export writes the whole site into dir as plain files, and gives the number
+// export writes the whole site into dir as plain files, and gives the number
 // of files it wrote. A draft never reaches it, and neither does a file that
 // carries no depth.
 //
 // The URLs are the ones the server serves: a post lands at
 // dir/post/<slug>/index.html, so /post/<slug> works on a static host with no
-// rewrite rule. Nothing is deleted: the folder is made if it is not there, and
-// a file that is already there is written over. Removing an old build stays a
-// separate, deliberate step.
-func (s *Site) Export(dir string) (int, error) {
-	return s.ExportWith(dir, false)
-}
-
+// rewrite rule. The folder is made if it is not there, and a file that is
+// already there is written over. Removing an old build stays a separate,
+// deliberate step, with one exception: a public build removes the page of a
+// post that is a draft now, because that page would still be served.
 // ExportWith writes the whole site into dir as plain files, with the drafts
 // in it when drafts is true.
+//
+// The build leaves a manifest behind: the list of the files it wrote, so that
+// a clean can remove those files and nothing else.
 func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
+	// a manifest that is not a plain file is refused before anything is
+	// written, not after the whole site is
+	if err := checkManifestFile(dir); err != nil {
+		return 0, err
+	}
 	posts := s.store.Published()
 	if drafts {
 		posts = s.store.Index()
+	} else if err := s.removeStaleDraftPages(dir); err != nil {
+		return 0, err
 	}
 	n := 0
+	// written holds the files this build wrote, relative to dir.
+	var written []string
+
+	// note gives back the name of a file the build wrote.
+	note := func(path string) {
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return
+		}
+		written = append(written, filepath.ToSlash(rel))
+	}
 
 	write := func(path, name string, data pageData) error {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -45,6 +61,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		if err := os.WriteFile(path, withBase(page.Bytes(), s.base), 0o644); err != nil {
 			return err
 		}
+		note(path)
 		n++
 		return nil
 	}
@@ -62,6 +79,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		if err := os.WriteFile(filepath.Join(dir, s.favicon.name), s.favicon.data, 0o644); err != nil {
 			return n, err
 		}
+		note(filepath.Join(dir, s.favicon.name))
 		n++
 	}
 	for _, p := range posts {
@@ -91,6 +109,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		if err := os.WriteFile(out, b, 0o644); err != nil {
 			return err
 		}
+		note(out)
 		n++
 		return nil
 	})
@@ -105,6 +124,11 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 	var before, after int64
 	err = fs.WalkDir(s.media, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
+			// only the images folder itself being absent is optional; a
+			// missing entry below it is a real failure, and is named
+			if name == "." && errors.Is(err, fs.ErrNotExist) {
+				return fs.SkipAll
+			}
 			return err
 		}
 		hidden := name != "." && strings.HasPrefix(d.Name(), ".")
@@ -120,37 +144,108 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		}
 		data, err := fs.ReadFile(s.media, name)
 		if err != nil {
-			return err
+			return fmt.Errorf("picture %s: %w", name, err)
 		}
 		src, dst, err := optimizeImageBytes(data, filepath.Join(dir, "media", filepath.FromSlash(name)))
 		if err != nil {
-			return err
+			return fmt.Errorf("picture %s: %w", name, err)
 		}
 		before += src
 		after += dst
 		pictures++
+		note(filepath.Join(dir, "media", filepath.FromSlash(name)))
 		n++
 		return nil
 	})
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return n, nil // a site with no picture is not an error
-		}
 		return n, err
 	}
+	// a site with no picture is not an error: there is nothing to copy, and
+	// the build is still a build, so it still leaves its list behind
 	if before > 0 {
-		log.Printf("%d picture(s), %d KB written of %d KB, %d%% saved",
+		s.say("%d picture(s), %d KB written of %d KB, %d%% saved",
 			pictures, after/1024, before/1024, 100-after*100/before)
+	}
+	if err := writeManifest(dir, written); err != nil {
+		return n, err
 	}
 	return n, nil
 }
 
-// CleanBuild removes the files an earlier build wrote into dir, and leaves
-// everything else where it is.
+// removeStaleDraftPages keeps a public build from leaving a draft's page
+// behind.
 //
-// A folder that holds files but no index.html is not a build, and is
-// refused rather than emptied: a writer who points the build at the wrong
-// folder keeps everything in it.
+// A post that was published, or built with --drafts, has a page in dir. When
+// the post is a draft now, that page would still be served and still hold the
+// old text. A page the earlier build wrote (it is in the manifest) is removed,
+// with the folders it leaves empty. A page the manifest does not name is not
+// known to be the build's, so it is not removed: the build is refused, before
+// anything is written, and the message says what to do.
+func (s *Site) removeStaleDraftPages(dir string) error {
+	published := map[string]bool{}
+	for _, p := range s.store.Published() {
+		published[p.Slug] = true
+	}
+	var stale []string
+	for _, p := range s.store.Drafts() {
+		if published[p.Slug] {
+			continue
+		}
+		rel := "post/" + p.Slug + "/index.html"
+		if _, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel))); err == nil {
+			stale = append(stale, rel)
+		}
+	}
+	if len(stale) == 0 {
+		return nil
+	}
+	known := map[string]bool{}
+	if names, err := readManifest(dir); err == nil {
+		for _, name := range names {
+			known[filepath.ToSlash(name)] = true
+		}
+	}
+	var unknown []string
+	for _, rel := range stale {
+		if !known[rel] {
+			unknown = append(unknown, rel)
+		}
+	}
+	if len(unknown) > 0 {
+		return fmt.Errorf("%s holds the page of a draft that the build did not write (%s): "+
+			"nothing was written. Remove that file, or run the build with --clean "+
+			"if the whole folder is an old build, so the draft is not served",
+			dir, strings.Join(unknown, ", "))
+	}
+	targets, err := manifestTargets(dir, stale)
+	if err != nil {
+		return err
+	}
+	var folders []string
+	for _, target := range targets {
+		if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		folders = append(folders, filepath.Dir(target))
+	}
+	return removeEmptyFolders(filepath.Clean(dir), folders)
+}
+
+// CleanBuild removes the files of an earlier build, and leaves everything
+// else where it is.
+//
+// The build leaves a manifest behind: the list of the files it wrote. The
+// clean removes those files, and the folders they leave empty. A file that
+// is not in the manifest is the writer's own, and stays.
+//
+// A folder that holds files but no manifest is not a build, and is refused
+// rather than emptied: a writer who points the build at the wrong folder
+// keeps everything in it.
+//
+// The manifest stays behind, and is empty when the clean is done. The folder
+// is still a build, it holds nothing of the build's now. A second clean
+// finds nothing to remove and does not fail, and a build that fails between
+// the clean and the write can be cleaned again.
 func CleanBuild(dir string) error {
 	info, err := os.Stat(dir)
 	if err != nil {
@@ -169,44 +264,226 @@ func CleanBuild(dir string) error {
 	if len(entries) == 0 {
 		return nil
 	}
-	if _, err := os.Stat(filepath.Join(dir, "index.html")); err != nil {
-		return fmt.Errorf("%s holds files but no index.html: it is not a build, so nothing was removed", dir)
+	names, err := readManifest(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("%s holds files but no %s: it is not a build, "+
+				"so nothing was removed", dir, manifestName)
+		}
+		return err
 	}
-	// the favicon goes too: a build that has none now must not keep the old one
-	for _, name := range []string{"index.html", "404.html", "favicon.svg", "favicon.png", "favicon.ico"} {
-		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+	// the whole list is read and checked before anything is removed, so a
+	// list that cannot be trusted takes nothing with it
+	targets, err := manifestTargets(dir, names)
+	if err != nil {
+		return err
+	}
+	root := filepath.Clean(dir)
+	var folders []string
+	for _, target := range targets {
+		if err := os.Remove(target); err != nil {
+			if os.IsNotExist(err) {
+				continue // it was removed already
+			}
 			return err
 		}
+		folders = append(folders, filepath.Dir(target))
 	}
-	for _, name := range []string{"post", "static", "media"} {
-		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
-			return err
-		}
+	if err := removeEmptyFolders(root, folders); err != nil {
+		return err
 	}
-	return nil
+	// the manifest stays, and is empty: the folder is still a build, and it
+	// holds nothing of the build's now
+	return writeManifest(dir, nil)
 }
 
 // Every link the site writes starts at the root, because that is where the
 // server answers. A site published in a folder — a GitHub project page lives
-// at /the-repo/ — needs that folder in front of each one. These two patterns
-// catch href="/…" and src="/…", including the bare href="/" of the wordmark,
-// and leave anything else alone: an address with a scheme starts href="h, and
-// one that starts // belongs to another host.
-var (
-	absRoot = regexp.MustCompile(`\b(href|src)="/"`)
-	absPath = regexp.MustCompile(`\b(href|src)="/([^/"])`)
-)
-
-// withBase puts the folder in front of every root-absolute link on a page.
+// at /the-repo/ — needs that folder in front of each one.
+//
+// withBase reads the page as HTML, not as text: it looks at the href and src
+// of each start tag, whatever their quotes, spacing or case, and at nothing
+// else. A link that starts at the root gets the folder. An address with a
+// scheme, one that starts // (or /\, which a browser reads the same way: it
+// belongs to another host) and one that is relative are left alone, and so is
+// the text of a page — a post that shows href="/x" in a paragraph keeps it.
 func withBase(page []byte, base string) []byte {
 	if base == "" {
 		return page
 	}
-	// the path pass runs first: it cannot match href="/", and doing it the
-	// other way round would find the folder it had just written and add it
-	// again
-	page = absPath.ReplaceAll(page, []byte(`${1}="`+base+`/${2}`))
-	return absRoot.ReplaceAll(page, []byte(`${1}="`+base+`/"`))
+	var out bytes.Buffer
+	out.Grow(len(page) + 64)
+	i := 0
+	for i < len(page) {
+		lt := bytes.IndexByte(page[i:], '<')
+		if lt < 0 {
+			break
+		}
+		lt += i
+		out.Write(page[i:lt])
+		i = lt
+		rest := page[i:]
+		switch {
+		case bytes.HasPrefix(rest, []byte("<!--")):
+			i += skipPast(rest, []byte("-->"), 4)
+			out.Write(page[lt:i])
+		case len(rest) > 1 && (rest[1] == '!' || rest[1] == '?' || rest[1] == '/'):
+			i += skipPast(rest, []byte(">"), 2)
+			out.Write(page[lt:i])
+		case len(rest) > 1 && isLetter(rest[1]):
+			var name string
+			i, name = rewriteTag(&out, page, i, base)
+			// the text inside these is not markup: leave it exactly as it is
+			switch name {
+			case "script", "style", "textarea", "title":
+				end := indexFold(page[i:], "</"+name)
+				if end < 0 {
+					end = len(page) - i
+				}
+				out.Write(page[i : i+end])
+				i += end
+			}
+		default:
+			out.WriteByte('<')
+			i++
+		}
+	}
+	out.Write(page[i:])
+	return out.Bytes()
+}
+
+// skipPast gives how far to move, from the start of b, to get past the first
+// sep found at or after from. It gives len(b) when there is none.
+func skipPast(b, sep []byte, from int) int {
+	if from > len(b) {
+		return len(b)
+	}
+	n := bytes.Index(b[from:], sep)
+	if n < 0 {
+		return len(b)
+	}
+	return from + n + len(sep)
+}
+
+// indexFold is strings.Index that ignores the case of ASCII letters; sub is
+// lower case.
+func indexFold(b []byte, sub string) int {
+	for i := 0; i+len(sub) <= len(b); i++ {
+		if strings.EqualFold(string(b[i:i+len(sub)]), sub) {
+			return i
+		}
+	}
+	return -1
+}
+
+func isLetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
+
+func isSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
+}
+
+// rewriteTag copies the start tag that begins at page[i] into out, with the
+// folder put in front of a root link in href or src. It gives the index just
+// after the tag and the tag's name in lower case.
+func rewriteTag(out *bytes.Buffer, page []byte, i int, base string) (int, string) {
+	start := i
+	i++ // the <
+	for i < len(page) && !isSpace(page[i]) && page[i] != '/' && page[i] != '>' {
+		i++
+	}
+	name := strings.ToLower(string(page[start+1 : i]))
+	out.Write(page[start:i])
+	for i < len(page) {
+		// whitespace and stray slashes between attributes
+		j := i
+		for j < len(page) && (isSpace(page[j]) || page[j] == '/') {
+			j++
+		}
+		out.Write(page[i:j])
+		i = j
+		if i >= len(page) {
+			break
+		}
+		if page[i] == '>' {
+			out.WriteByte('>')
+			return i + 1, name
+		}
+		// the attribute name: a leading = belongs to the name, as in HTML
+		j = i + 1
+		for j < len(page) && !isSpace(page[j]) && page[j] != '/' && page[j] != '>' && page[j] != '=' {
+			j++
+		}
+		attr := strings.ToLower(string(page[i:j]))
+		out.Write(page[i:j])
+		i = j
+		// optional spaces, then = and the value
+		j = i
+		for j < len(page) && isSpace(page[j]) {
+			j++
+		}
+		if j >= len(page) || page[j] != '=' {
+			continue // no value: the spaces are written on the next turn
+		}
+		j++
+		for j < len(page) && isSpace(page[j]) {
+			j++
+		}
+		out.Write(page[i:j])
+		i = j
+		if i >= len(page) {
+			break
+		}
+		var vstart, vend, next int
+		switch q := page[i]; q {
+		case '"', '\'':
+			out.WriteByte(q)
+			vstart = i + 1
+			vend = bytes.IndexByte(page[vstart:], q)
+			if vend < 0 {
+				vend, next = len(page), len(page)
+			} else {
+				vend += vstart
+				next = vend + 1
+			}
+		default:
+			vstart = i
+			vend = vstart
+			for vend < len(page) && !isSpace(page[vend]) && page[vend] != '>' {
+				vend++
+			}
+			next = vend
+		}
+		value := page[vstart:vend]
+		if attr == "href" || attr == "src" {
+			out.Write(rebase(value, base))
+		} else {
+			out.Write(value)
+		}
+		if next > vend {
+			out.WriteByte(page[vend])
+		}
+		i = next
+	}
+	return i, name
+}
+
+// rebase puts the folder in front of a link that starts at the root. A
+// browser ignores the spaces before a link, so they are kept and skipped.
+func rebase(value []byte, base string) []byte {
+	off := 0
+	for off < len(value) && isSpace(value[off]) {
+		off++
+	}
+	if off >= len(value) || value[off] != '/' {
+		return value
+	}
+	if off+1 < len(value) && (value[off+1] == '/' || value[off+1] == '\\') {
+		return value // another host
+	}
+	out := make([]byte, 0, len(value)+len(base))
+	out = append(out, value[:off]...)
+	out = append(out, base...)
+	return append(out, value[off:]...)
 }
 
 // cleanBase gives the folder a leading slash and no trailing one, so the

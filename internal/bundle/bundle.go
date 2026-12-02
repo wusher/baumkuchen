@@ -30,16 +30,6 @@ const trailerSize = 32
 // Root is the folder inside the zip where the content sits.
 const Root = "content"
 
-// Write copies the program at exe to out, with the content in dir inside it,
-// and gives the number of files it put in.
-//
-// The zip is written the same way every time: the files in order, with the
-// same times on them, so the same program and the same content give the same
-// file twice.
-func Write(exe, out, dir string) (int, error) {
-	return WriteWith(exe, out, dir, nil)
-}
-
 // WriteWith copies the program at exe to out, with the content in dir inside
 // it, and the named files beside it.
 //
@@ -53,7 +43,12 @@ func WriteWith(exe, out, dir string, extra map[string][]byte) (int, error) {
 	program = StripBytes(program)
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	n, err := addContent(zw, dir, extra)
+	// the file being written may sit inside the folder it reads, as in
+	// `bundle site -o site/posts/bin`: the last bundle must not go inside the
+	// next one. It is known by what it is, not by the name it was reached by,
+	// so a link to the folder or to the file does not hide it.
+	made, _ := os.Stat(out)
+	n, err := addContent(zw, dir, extra, made)
 	if err != nil {
 		return 0, err
 	}
@@ -113,17 +108,6 @@ func sortedNames(extra map[string][]byte) []string {
 	return names
 }
 
-// Strip gives the program at path with the content it carries taken away.
-//
-// A program that carries nothing comes back as it is.
-func Strip(path string) ([]byte, error) {
-	whole, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	return StripBytes(whole), nil
-}
-
 // StripBytes gives the program bytes with the content inside them taken away.
 func StripBytes(whole []byte) []byte {
 	if len(whole) < trailerSize {
@@ -150,9 +134,8 @@ func StripBytes(whole []byte) []byte {
 // A file that is also given beside the content is left out: the one given
 // beside it is the one that is wanted, and two files of one name in a zip is
 // a thing to read twice.
-func addContent(zw *zip.Writer, dir string, extra map[string][]byte) (int, error) {
-	// the folder is often a link, and the walk does not follow one: without
-	// this, a linked folder gives a bundle with no posts in it
+func addContent(zw *zip.Writer, dir string, extra map[string][]byte, skip os.FileInfo) (int, error) {
+	// the folder is often itself a link; start at the real one
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = resolved
 	}
@@ -170,12 +153,24 @@ func addContent(zw *zip.Writer, dir string, extra map[string][]byte) (int, error
 		if _, taken := extra[name]; taken {
 			continue
 		}
+		if skip != nil {
+			if info, err := os.Stat(file); err == nil && os.SameFile(info, skip) {
+				continue
+			}
+		}
 		data, err := os.ReadFile(file)
 		if err != nil {
 			return n, fmt.Errorf("read %s: %w", file, err)
 		}
 		head := &zip.FileHeader{Name: name, Method: zip.Deflate}
 		head.SetMode(0o644)
+		// a post with no date of its own is dated by the time of its file,
+		// so the time travels inside the zip: without it the post comes out
+		// of the bundle with no date at all. The time is the one of the
+		// file, so the same files still give the same bundle twice.
+		if info, err := os.Stat(file); err == nil {
+			head.Modified = info.ModTime().UTC()
+		}
 		w, err := zw.CreateHeader(head)
 		if err != nil {
 			return n, err
@@ -203,7 +198,24 @@ func walk(dir string) ([]string, error) {
 			}
 			return nil
 		}
-		if strings.HasPrefix(name, ".") || !info.Mode().IsRegular() {
+		if strings.HasPrefix(name, ".") {
+			return nil
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			// a link to a file is carried as the file it points at, the way
+			// the folder is read; a link that cannot be carried is named,
+			// never left out of a bundle that says it worked
+			target, err := os.Stat(path)
+			if err != nil {
+				return fmt.Errorf("the link %s cannot be put inside: %w", path, err)
+			}
+			if !target.Mode().IsRegular() {
+				return fmt.Errorf("the link %s cannot be put inside: it does not point at a file", path)
+			}
+			out = append(out, path)
+			return nil
+		}
+		if !info.Mode().IsRegular() {
 			return nil
 		}
 		out = append(out, path)

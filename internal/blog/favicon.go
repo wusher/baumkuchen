@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -22,7 +21,46 @@ type favicon struct {
 	data      []byte
 }
 
-func loadFavicon(src content.Source, file string) (favicon, error) {
+// FaviconName gives the name the picture on the tab has.
+//
+// The name is always favicon.svg, favicon.png or favicon.ico: the tab shows
+// one picture at one address, whatever the file was called.
+func FaviconName(file string) (string, error) {
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".svg":
+		return "favicon.svg", nil
+	case ".png":
+		return "favicon.png", nil
+	case ".ico":
+		return "favicon.ico", nil
+	}
+	return "", fmt.Errorf("favicon %q: use an SVG, PNG, or ICO file", file)
+}
+
+// faviconType gives the kind of picture a name promises.
+func faviconType(ext string) string {
+	switch ext {
+	case ".png":
+		return "image/png"
+	case ".ico":
+		return "image/x-icon"
+	}
+	return "image/svg+xml"
+}
+
+// loadFavicon reads the picture on the tab.
+//
+// The picture is named by the settings. A name that is not there names a
+// file in the writing: favicon.svg beside the posts, if it is there.
+//
+// A name that is there is read from the source given for it: a folder on
+// the disk of the machine the program runs on, or the files carried inside
+// the program. A program that carries its settings carries the picture with
+// it, and the name is read inside the program.
+//
+// With no name at all, the picture in the writing is used: favicon.svg
+// beside the posts, if it is there.
+func loadFavicon(src content.Source, icon content.Source, file string) (favicon, error) {
 	if file == "" {
 		data, err := src.Read(defaultFavicon)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -37,29 +75,42 @@ func loadFavicon(src content.Source, file string) (favicon, error) {
 		return favicon{name: defaultFavicon, mediaType: "image/svg+xml", data: data}, nil
 	}
 
-	ext := strings.ToLower(filepath.Ext(file))
-	var mediaType string
-	switch ext {
-	case ".svg":
-		mediaType = "image/svg+xml"
-	case ".png":
-		mediaType = "image/png"
-	case ".ico":
-		mediaType = "image/x-icon"
-	default:
-		return favicon{}, fmt.Errorf("favicon %q: use an SVG, PNG, or ICO file", file)
-	}
-	data, err := os.ReadFile(file)
+	name, err := FaviconName(file)
 	if err != nil {
-		return favicon{}, fmt.Errorf("read favicon: %w", err)
+		return favicon{}, err
 	}
-	// The bytes must be the picture the name promises. The favicon is served
-	// and exported as it is, so a settings file that named some other kind of
-	// file would otherwise publish that file's contents under a picture's name.
+	if icon == nil {
+		// no place of its own was given: the picture is in the writing
+		icon = src
+	}
+	data, err := icon.Read(file)
+	if err != nil {
+		return favicon{}, fmt.Errorf("read the favicon %s from %s: %w", file, icon.Label(), err)
+	}
+	if _, err := CheckFavicon(file, data); err != nil {
+		return favicon{}, err
+	}
+	return favicon{name: name, mediaType: faviconType(filepath.Ext(name)), data: data}, nil
+}
+
+// CheckFavicon says whether the bytes are the picture the name promises, and
+// gives the name the picture has inside a program.
+//
+// The favicon is served and exported as it is, so a settings file that named
+// some other kind of file would otherwise publish that file's contents under
+// a picture's name. The bundle command asks the same question before it
+// writes the picture inside a program, so that no program is made that
+// would refuse to run.
+func CheckFavicon(file string, data []byte) (string, error) {
+	name, err := FaviconName(file)
+	if err != nil {
+		return "", err
+	}
+	ext := filepath.Ext(name)
 	if !looksLike(ext, data) {
-		return favicon{}, fmt.Errorf("favicon %q does not read as a %s file", file, strings.TrimPrefix(ext, "."))
+		return "", fmt.Errorf("favicon %q does not read as a %s file", file, strings.TrimPrefix(ext, "."))
 	}
-	return favicon{name: "favicon" + ext, mediaType: mediaType, data: data}, nil
+	return name, nil
 }
 
 // looksLike says whether the bytes begin the way the format begins.

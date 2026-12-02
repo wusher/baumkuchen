@@ -28,7 +28,9 @@ The same program can serve the site while you write.
 
 `make setup` asks where the writing lives when `./posts` does not point at a
 folder yet, and stops with the line to type when there is nobody there to ask.
-`scripts/link-posts.sh ~/blog` makes the link without a question.
+`scripts/link-posts.sh ~/blog` makes the link without a question. It replaces
+a link that points nowhere, but it never removes a regular file named `posts`:
+it stops and leaves the file as it is.
 
 ## The commands
 
@@ -40,18 +42,16 @@ folder and the flags may come in any order after it.
     baumkuchen check ~/blog          # what is wrong with the writing
     baumkuchen check --json ~/blog   # the same report, as JSON
     baumkuchen bundle ~/blog -o one  # one file with the program and the writing in it
-    baumkuchen init my-blog          # a new site: the settings and a first post
+    baumkuchen init my-blog          # the settings file and a first post
     baumkuchen version               # which build this is
+    baumkuchen help                  # the same help, as a command
 
 `serve` is the one that stands in for the others: `baumkuchen ~/blog` and
 `baumkuchen serve ~/blog` are the same command.
 
-Every command understands `--config FILE`, `--quiet` and `--help`. Each
-command has flags of its own, and `baumkuchen help <command>` lists them.
-
-A folder that holds its own `baumkuchen.yml` is a whole site, as `init` makes
-one: the `posts` line in the file says where the writing is. A folder without
-one is the writing itself.
+Every command understands `--config PATH`, `--quiet` and `--help`. Each
+command has flags of its own, and `baumkuchen <command> --help` lists them.
+`baumkuchen help <command>` gives the same list.
 
 **The codes.** 0 when all went well, 1 when something went wrong, and 2 when
 the command line itself was wrong. A flag that is gone says what to write
@@ -68,16 +68,24 @@ instead, and leaves with 2:
 
 **The live site.** The server answers on an address and rereads the writing
 when a file changes, so you can edit a post and refresh the page. Give
-`--open` and the browser opens on it by itself. Ctrl+C stops it cleanly.
+`--open` and the browser opens on it by itself; `--open=false` keeps it shut.
+Ctrl+C stops it cleanly.
 
     ./build/baumkuchen serve ~/blog --addr 127.0.0.1:8080 --open
 
 Both work the same whether the writing is in a folder or inside the program.
 
+**A new site.** `baumkuchen init my-blog` writes the settings file, the
+`posts` folder and a first post with all five depths in it, so the site can
+be served right away. The post is written once: when it is there, it is the
+writer's, and `init` does not write over it.
+
 ## Where the writing comes from
 
 The first one that is given wins: the folder named on the command line, then
-the environment, then the `posts:` line in the settings file.
+the environment, then the `posts:` line in the settings file. A program that
+carries its writing carries the writing with it: the `posts:` line in the
+settings inside it is not used, and the writing comes from the program.
 
     ./build/baumkuchen ~/blog                    # a folder, as an argument
     BAUMKUCHEN_POSTS=~/blog ./build/baumkuchen  # the same, from the environment
@@ -99,6 +107,12 @@ folder to put in. Nothing is ever put inside a program by accident.
 
 That one file builds the site and serves it, with nothing else on the machine:
 the writing, the templates, the stylesheet and the settings are all in it.
+
+The picture on the tab travels with it. A `favicon:` line in the settings
+names a file on the disk of the writer, so that file is put inside the program
+and the settings inside name it there. The program reads the picture from
+inside itself, and not from the disk of the machine it runs on. A picture
+that is not there stops the bundle and is named.
 
 ## Install
 
@@ -175,6 +189,8 @@ so the file can be short, or missing altogether.
 
     title: Four Depths     # the tab, and the wordmark
     heading: Read deeper  # the homepage heading; omit to hide it
+    description: "Read at your depth"
+                           # the meta description of the index; a post uses its Sentence
     favicon: ./my-icon.png # a local icon file; omit for favicon.svg in the posts
     posts: posts           # where the markdown is read from
     dist:  dist            # where the built site is written
@@ -188,9 +204,28 @@ A flag beats the file, and only a flag you actually gave:
     go run . serve --heading "Read deeper" --favicon ./my-icon.png
     go run . --config other.yml
 
+### Where the settings come from
+
+The first one that is there wins, and the order is this:
+
+1. the file named with `--config FILE`
+2. the `baumkuchen.yml` in the folder named on the command line
+3. the `baumkuchen.yml` inside a program that carries one
+4. the `baumkuchen.yml` in the working folder
+5. the defaults in the code
+
+The settings inside the program come before the file in the working folder: a
+bundle is the same site in every folder, and a file in the folder the program
+happens to run in would make it a different site in each one. `--config FILE`
+comes first of all, so a writer can replace the settings of a bundle on
+purpose.
+
 Put `favicon.svg` beside your Markdown posts to set the browser icon. To use a
 different SVG, PNG, or ICO file, pass `--favicon PATH` or set `favicon: PATH` in
-`baumkuchen.yml`. Relative override paths start in the working directory. The
+`baumkuchen.yml`. A path in the settings file starts in the folder the
+settings file is in, so the settings file and the picture travel together and
+the file works wherever it is kept. A path on the command line starts in the
+working directory, which is where the command line was written. The
 server and static export both use the same icon. If no icon is set and the
 posts folder has no `favicon.svg`, the built-in half-circle icon remains.
 
@@ -199,10 +234,16 @@ that is swallowed is a setting that quietly does nothing. The Makefile reads
 the folders out of the same file, so there is one place to change them.
 
 The settings file is looked for in this order: the one named with `--config`,
-then the one in the folder named on the command line, then the one in the
-working folder, then the one inside a program that carries its writing. A file
-that is named and is not there is a mistake, and is reported as one. A file
-that is not named and is not there is not a mistake at all: the defaults stand.
+then the one in the folder named on the command line, then the one inside a
+program that carries its writing, then the one in the working folder, and
+last the defaults in the code. A file that is named and is not there is a
+mistake, and is reported as one. A file that is not named and is not there is
+not a mistake at all: the defaults stand.
+
+A folder named on the command line that holds a `baumkuchen.yml` of its own
+is read through that file: the `posts:` line in it says where the writing is,
+and that is where the writing is read from. A folder named on the command
+line that holds no settings file of its own is the writing itself.
 
 The settings of the site the program was built from are not read out of the
 program. A copy of it serves the site it is told about, and a build from a
@@ -219,9 +260,10 @@ for you, not for the site: the file name is still the URL, so
 In this repository the writing is a link to a folder outside it. The link is
 per machine: `make setup` asks where the writing lives and makes it, or
 `scripts/link-posts.sh ~/blog` makes it without a question. The link is
-followed once, when the folder is opened, so every path inside is a real one.
-A program that was copied somewhere else reads the same writing from the
-folder you name on the command line.
+followed every time the writing is read, so every path inside is a real one,
+and a link that is moved is followed where it now points. A program that was
+copied somewhere else reads the same writing from the folder you name on the
+command line.
 
 Two folders are stepped over: `images/`, which holds the pictures, and anything
 whose name starts with a dot.
@@ -446,7 +488,8 @@ the post does not carry — the post still opens at the nearest one it has.
 ## The build of the site
 
     make export             # into ./dist, from the folder in the settings
-    make export DIST=out    # somewhere else
+    make export DIST=out    # somewhere else, from where you stand
+    make export CONFIG=sites/demo/baumkuchen.yml    # into the folder that file names
     ./build/baumkuchen build ~/blog -o out    # from any folder
 
 It writes the URLs the server already answers on, so nothing changes when you
@@ -458,13 +501,21 @@ deploy:
     dist/static/style.css   app.js
     dist/static/fonts/*
     dist/media/*
+    dist/.baumkuchen-build   the list of the files the build wrote
 
 A draft never reaches it, and neither does a file with no depth, unless
 `--drafts` is given. `make export` clears the folder of the last build first,
 so a post you renamed leaves no page behind; the clearing is done by `--clean`,
-which removes only what a build wrote — `index.html`, `404.html`, `post/`,
-`static/` and `media/` — and refuses a folder that holds files but no
-`index.html`, because that is not a build.
+which removes the files the last build wrote — the build leaves their names in
+`.baumkuchen-build` — and the folders those files leave empty, and nothing
+else: a file of your own in the folder stays. A folder that holds files but
+no `.baumkuchen-build` is not a build, so it is refused and nothing is
+removed.
+
+The list stays behind after the clean, and is empty then: the folder is still
+a build, and it holds nothing of the build's now. A second clean finds
+nothing to remove and does not fail, so a build that fails between the clean
+and the write can be cleaned again.
 
 The finished program does the same build, without the repository:
 
@@ -557,10 +608,62 @@ them:
     $ baumkuchen check --json ~/blog | jq .published
     12
 
+It says which shape it is before anything else: the `schema` field is the
+first one, and it is `1` now. A script can read it first, and know what it is
+looking at.
+
+    {
+      "schema": 1,
+      "published": 12,
+      "drafts": 1,
+      "incomplete": 0,
+      "warnings": 1,
+      "errors": 0,
+      "findings": [
+        {
+          "level": "warning",
+          "kind": "missing-depths",
+          "slug": "why-rivers",
+          "file": "why-rivers.md",
+          "message": "no depth for: Paragraph, Short, Medium, Long"
+        }
+      ]
+    }
+
+The fields of the report:
+
+* `schema` — the shape of the report: `1` now
+* `published` — the posts that carry a depth and are not drafts
+* `drafts` — the posts held back
+* `incomplete` — the files that carry no depth at all
+* `warnings` — the findings that are warnings
+* `errors` — the findings that are errors
+* `findings` — every finding, in the order they were found
+
+Every finding holds:
+
+* `level` — `error` or `warning`
+* `kind` — what it is about, so a script can pick it out. The kinds are
+  `missing-depths` (a post that does not carry every depth), `bad-date` (a
+  date that cannot be read), `duplicate-depth` (a depth written under more
+  than one heading: both sections show, joined in file order), `duplicate-slug` (two files that want the same
+  address) and `missing-picture` (a picture a post points at that is not
+  there)
+* `slug` — the post it is about, when it is about one
+* `file` — the file it is about, when it is about one
+* `message` — what is wrong, in a sentence
+
 It leaves with 1 when the writing holds an error, and 0 when it does not. With
 `--strict` a warning is an error as well. The report goes to the standard
 output and the log to the standard error, so a pipe gets the report and
 nothing else.
+
+A picture is looked for under `/media/`, in the images folder beside the
+posts. The name in the address is the name of the file: a query is left out,
+and the escapes of a URL are read back, so `/media/my%20pic.png` is looked for
+under `my pic.png`. A picture on another host is not looked for at all: it is
+not ours, and it is not in the folder. One picture is reported once for a
+post, however many depths point at it.
 
 ## The audit
 

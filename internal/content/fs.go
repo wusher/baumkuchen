@@ -23,18 +23,19 @@ func NewFS(files fs.FS, root string) *FS {
 }
 
 // Label names the file set, so a log says where the content came from.
+//
+// The folder the content sits in inside the file set is not said: the
+// program that carries it says that it is inside the program, and that is
+// what the writer needs to know.
 func (f *FS) Label() string {
-	if f.root == "" {
-		return "inside the program"
-	}
-	return "inside the program, under " + f.root
+	return "inside the program"
 }
 
 // Exists always says yes: a file set that is open holds its content.
 func (f *FS) Exists() bool { return true }
 
 // List gives every markdown file in the set, in order, with the pictures and
-// the hidden folders stepped over, as on disk.
+// the hidden folders and files stepped over, as on disk.
 func (f *FS) List() ([]string, error) {
 	var out []string
 	root := f.root
@@ -54,7 +55,7 @@ func (f *FS) List() ([]string, error) {
 			}
 			return nil
 		}
-		if !strings.EqualFold(path.Ext(entry.Name()), ".md") {
+		if !strings.EqualFold(path.Ext(entry.Name()), ".md") || strings.HasPrefix(entry.Name(), ".") {
 			return nil
 		}
 		rel := name

@@ -201,7 +201,9 @@ server=""
 # No --addr is given, and the settings of the repository are not here, so the
 # address in the program's own defaults is used: the loopback one. A server
 # that answers only this machine is the safe first answer.
-( cd "$work/away" && exec "$binary" serve "$work/posts" ) >"$work/default.log" 2>&1 &
+# --open=false is given as well, so that no browser is opened on this
+# machine: the flag is read, and nothing is opened.
+( cd "$work/away" && exec "$binary" serve "$work/posts" --open=false ) >"$work/default.log" 2>&1 &
 server=$!
 said=0
 for _ in $(seq 1 50); do
@@ -295,11 +297,158 @@ if grep -q '/baumkuchen/' "$work/away/site2/index.html"; then
   fail "the bundle carries a folder it was never given"
 fi
 
+# ---- a bundle written over the program itself ----
+# The program is copied, and the copy is given the writing: the copy becomes
+# a bundle of itself. The bundle is then written over the copy again, and the
+# copy does not grow by the size of a bundle, because the old content is
+# taken away before the new one goes in.
+cp "$binary" "$work/self"
+( cd "$work/away" && "$work/self" bundle "$work/posts" -o "$work/self" ) >"$work/self.log" 2>&1 \
+  || fail "the bundle over the program did not finish: $(cat "$work/self.log")"
+first=$(wc -c < "$work/self")
+( cd "$work/away" && "$work/self" bundle "$work/posts" -o "$work/self" ) >>"$work/self.log" 2>&1 \
+  || fail "the second bundle over the program did not finish: $(cat "$work/self.log")"
+second=$(wc -c < "$work/self")
+[ "$second" -eq "$first" ] \
+  || fail "the program grew from $first to $second bytes: the old bundle is still in it"
+( cd "$work/away" && "$work/self" build --out "$work/away/site-self" ) >"$work/self-build.log" 2>&1 \
+  || fail "the bundle over the program did not build the site: $(cat "$work/self-build.log")"
+[ -f "$work/away/site-self/post/hello/index.html" ] || fail "the bundle over the program did not write the post"
+
+# ---- the picture on the tab comes from the folder of the settings file ----
+# A site whose settings name a picture beside them. The program is run from a
+# folder that holds no picture at all: the settings file and the picture
+# travel together, so the picture is found all the same.
+mkdir -p "$work/with-icon"
+cp -R "$work/posts" "$work/with-icon/posts"
+printf 'title: The Icon\nfavicon: ./icon.png\nposts: posts\n' > "$work/with-icon/baumkuchen.yml"
+printf '\211PNG\r\n\032\nthe picture of the settings file' > "$work/with-icon/icon.png"
+( cd "$work/away" && "$binary" build --config "$work/with-icon/baumkuchen.yml" \
+    --out "$work/site-icon" ) >"$work/icon.log" 2>&1 \
+  || fail "the build with a picture beside the settings did not finish: $(cat "$work/icon.log")"
+[ -f "$work/site-icon/favicon.png" ] || fail "the built site holds no picture on the tab"
+grep -q 'the picture of the settings file' "$work/site-icon/favicon.png" \
+  || fail "the picture on the tab is not the one beside the settings file"
+
+# ---- the picture named on the command line comes from the working folder ----
+# The settings name a picture of their own, and the flag names another one:
+# the flag wins, and the picture it names is read from the folder the command
+# line was written in.
+printf '\211PNG\r\n\032\nthe picture of the working folder' > "$work/away/other.png"
+( cd "$work/away" && "$binary" build --config "$work/with-icon/baumkuchen.yml" \
+    --favicon ./other.png --out "$work/site-flag" ) >"$work/flag.log" 2>&1 \
+  || fail "the build with a picture on the command line did not finish: $(cat "$work/flag.log")"
+grep -q 'the picture of the working folder' "$work/site-flag/favicon.png" \
+  || fail "the picture on the tab is not the one of the working folder"
+
+# ---- the bundle carries the picture on the tab, and reads it from inside ----
+# The bundle is made from the site whose settings name a picture beside them.
+# It is then run in a folder that holds a picture of the same name: the
+# picture inside the program is the one that is used, and not the one on the
+# disk of the machine it runs on.
+( cd "$work/away" && "$binary" bundle "$work/with-icon" -o "$work/bundle-icon" ) \
+  >"$work/bundle-icon.log" 2>&1 \
+  || fail "the bundle with a picture did not build: $(cat "$work/bundle-icon.log")"
+[ -x "$work/bundle-icon" ] || fail "the bundle with a picture is not there"
+printf '\211PNG\r\n\032\nthe picture of the working folder' > "$work/away/favicon.png"
+( cd "$work/away" && "$work/bundle-icon" build --out "$work/site-bundle-icon" ) \
+  >"$work/bundle-icon-build.log" 2>&1 \
+  || fail "the bundle with a picture did not build the site: $(cat "$work/bundle-icon-build.log")"
+grep -q 'the picture of the settings file' "$work/site-bundle-icon/favicon.png" \
+  || fail "the picture on the tab is not the one inside the bundle"
+
+# ---- the picture inside the bundle is the one on the disk, bytes and type ----
+# The bundle is run from a folder that holds nothing: the check, the build and
+# the live server all read the picture from inside, and a bundle made from
+# that bundle carries the same one. The server sends it with its own type.
+mkdir -p "$work/empty-one" "$work/empty-two"
+( cd "$work/empty-one" && "$work/bundle-icon" check ) >"$work/icon-check.log" 2>&1 \
+  || fail "the check of the bundle with a picture failed: $(cat "$work/icon-check.log")"
+( cd "$work/empty-one" && "$work/bundle-icon" bundle -o "$work/bundle-icon-two" ) \
+  >"$work/bundle-icon-two.log" 2>&1 \
+  || fail "a bundle of the bundle with a picture did not build: $(cat "$work/bundle-icon-two.log")"
+( cd "$work/empty-two" && "$work/bundle-icon-two" build --out "$work/site-bundle-icon-two" ) \
+  >"$work/bundle-icon-two-build.log" 2>&1 \
+  || fail "the second bundle did not build the site: $(cat "$work/bundle-icon-two-build.log")"
+for built in "$work/site-bundle-icon" "$work/site-bundle-icon-two"; do
+  cmp -s "$work/with-icon/icon.png" "$built/favicon.png" \
+    || fail "the picture in $built is not the bytes on the disk"
+done
+( cd "$work/empty-two" && exec "$work/bundle-icon-two" serve --addr "127.0.0.1:$port" ) \
+  >"$work/icon-serve.log" 2>&1 &
+server=$!
+ready=0
+for _ in $(seq 1 50); do
+  if curl -s -o /dev/null "http://127.0.0.1:$port/"; then ready=1; break; fi
+  sleep 0.1
+done
+[ "$ready" = 1 ] || fail "the bundle with a picture never answered: $(cat "$work/icon-serve.log")"
+curl -s -o "$work/served.png" -D "$work/served.head" "http://127.0.0.1:$port/favicon.png"
+cmp -s "$work/with-icon/icon.png" "$work/served.png" \
+  || fail "the picture the bundle serves is not the bytes on the disk"
+grep -qi '^content-type: image/png' "$work/served.head" \
+  || fail "the picture the bundle serves has the wrong type: $(cat "$work/served.head")"
+kill "$server" 2>/dev/null || true
+server=""
+
+# negative control: a picture that is not what its name promises is refused
+# when the bundle is made, and no program is written
+mkdir -p "$work/bad-icon"
+cp -R "$work/posts" "$work/bad-icon/posts"
+printf 'title: The Bad Icon\nfavicon: icon.png\nposts: posts\n' > "$work/bad-icon/baumkuchen.yml"
+printf 'this is plain text and not a picture' > "$work/bad-icon/icon.png"
+if ( cd "$work/away" && "$binary" bundle "$work/bad-icon" -o "$work/bundle-bad-icon" ) \
+  >"$work/bundle-bad-icon.log" 2>&1; then
+  fail "a bundle with a picture that is not a picture must not be written"
+fi
+grep -q 'does not read as' "$work/bundle-bad-icon.log" \
+  || fail "the error does not name the picture: $(cat "$work/bundle-bad-icon.log")"
+[ ! -e "$work/bundle-bad-icon" ] || fail "the refused bundle was written anyway"
+
 # ---- a program with no posts says so, and names the ways to give it some ----
 if ( cd "$work/away" && "$binary" build --out "$work/away/site3" ) >"$work/noposts.log" 2>&1; then
   fail "a program with no posts must not build a site"
 fi
 grep -q 'no posts' "$work/noposts.log" || fail "the error does not name the missing posts: $(cat "$work/noposts.log")"
+
+# ---- every command the README lists is run here ----
+# The list is the one in "The commands" of the README, with the folder of the
+# writing in place of ~/blog. A command that is written down and is not run
+# is a command that does not work.
+( cd "$work/away" && "$binary" version ) >"$work/version.log" 2>&1 \
+  || fail "the version command did not finish: $(cat "$work/version.log")"
+grep -q '^baumkuchen ' "$work/version.log" \
+  || fail "the version command said nothing about the build: $(cat "$work/version.log")"
+
+( cd "$work/away" && "$binary" help ) >"$work/help.log" 2>&1 \
+  || fail "the help command did not finish: $(cat "$work/help.log")"
+grep -q 'baumkuchen \[serve\]' "$work/help.log" \
+  || fail "the help does not hold the commands: $(cat "$work/help.log")"
+
+( cd "$work/away" && "$binary" init my-blog ) >"$work/init.log" 2>&1 \
+  || fail "the init command did not finish: $(cat "$work/init.log")"
+[ -f "$work/away/my-blog/baumkuchen.yml" ] || fail "the init command wrote no settings file"
+[ -f "$work/away/my-blog/posts/hello.md" ] || fail "the init command wrote no first post"
+
+# ---- the writing can come from the environment ----
+( cd "$work/away" && BAUMKUCHEN_POSTS="$work/posts" "$binary" check ) >"$work/env.log" 2>&1 \
+  || fail "the check with the folder in the environment did not finish: $(cat "$work/env.log")"
+grep -q '1 published post(s)' "$work/env.log" \
+  || fail "the folder in the environment was not used: $(cat "$work/env.log")"
+
+# ---- and the settings can be named on the command line ----
+printf 'title: Somewhere Else\n' > "$work/other.yml"
+( cd "$work/away" && "$binary" check --config "$work/other.yml" "$work/posts" ) >"$work/config.log" 2>&1 \
+  || fail "the check with other settings did not finish: $(cat "$work/config.log")"
+grep -q 'other.yml' "$work/config.log" \
+  || fail "the settings named on the command line were not used: $(cat "$work/config.log")"
+
+# ---- a flag beats the settings file ----
+( cd "$work/away" && "$binary" build "$work/posts" --title "Somewhere Else" --out "$work/site-title" ) \
+  >"$work/title.log" 2>&1 \
+  || fail "the build with a title did not finish: $(cat "$work/title.log")"
+grep -q 'Somewhere Else' "$work/site-title/index.html" \
+  || fail "the title on the command line did not reach the built site"
 
 # ---- the command line is read the way it is written ----
 code=0
@@ -315,3 +464,5 @@ code=0
 echo "smoke: the program stands on its own: the static site, the live server,"
 echo "smoke: the pictures, the change after the start, the browser told about"
 echo "smoke: it, the drafts and the bundle all work."
+echo "smoke: the picture on the tab comes from the settings, from the command"
+echo "smoke: line, or from inside the bundle."

@@ -1,6 +1,7 @@
 package blog
 
 import (
+	"github.com/wusher/baumkuchen/internal/content"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -51,7 +52,7 @@ func depthFile(t *testing.T, dir, name string, depths map[string]int) *Post {
 func testSite(t *testing.T, dir string) *Site {
 	t.Helper()
 	root := os.DirFS("../..")
-	s, err := New(Config{Posts: dir, Templates: root, Static: root})
+	s, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package blog
 
 import (
+	"github.com/wusher/baumkuchen/internal/content"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,7 +94,7 @@ func TestTitleReachesThePages(t *testing.T) {
 	dir := t.TempDir()
 	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
 	root := os.DirFS("../..")
-	site, err := New(Config{Posts: dir, Templates: root, Static: root, Title: "My Blog", Heading: "Read & explore"})
+	site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Title: "My Blog", Heading: "Read & explore"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,5 +125,74 @@ func TestTitleReachesThePages(t *testing.T) {
 	}
 	if strings.Contains(index, "Four Depths") {
 		t.Error("the old name is still written into the page")
+	}
+}
+
+// A file with only comments, blank lines or whitespace says nothing, so the
+// defaults stand, the same as an empty file.
+func TestLoadTreatsAFileWithNoSettingsAsDefaults(t *testing.T) {
+	cases := map[string]string{
+		"empty":               "",
+		"whitespace":          "  \n\t\n",
+		"one comment":         "# nothing to say\n",
+		"several comments":    "# one\n# two\n\n# three\n",
+		"comments and blanks": "\n\n# one\n\n   \n# two\n\n",
+		"comment no newline":  "# one",
+		"document marker":     "---\n# only a comment\n",
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			// act
+			cfg, err := Load([]byte(body))
+
+			// assert
+			if err != nil {
+				t.Fatalf("a file with no settings must not be an error: %v", err)
+			}
+			if cfg != Defaults() {
+				t.Errorf("read %+v, want the defaults", cfg)
+			}
+		})
+	}
+}
+
+// A comments-only file is still a file that is there: LoadFile reports it
+// found, with the defaults.
+func TestLoadFileWithOnlyComments(t *testing.T) {
+	// arrange
+	path := filepath.Join(t.TempDir(), "comments.yml")
+	if err := os.WriteFile(path, []byte("# one\n\n# two\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// act
+	cfg, found, err := LoadFile(path)
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found {
+		t.Error("the file is there, so it must be reported as found")
+	}
+	if cfg != Defaults() {
+		t.Errorf("read %+v, want the defaults", cfg)
+	}
+}
+
+// Malformed YAML is still an error, with or without comments around it.
+func TestLoadStillRefusesMalformedYAML(t *testing.T) {
+	for name, body := range map[string]string{
+		"bad indent":      "# note\ntitle: [unclosed\n",
+		"not a mapping":   "# note\n- a\n- b\n",
+		"unknown key":     "# note\nbse: /oops\n",
+		"unknown only":    "bse: /oops\n",
+		"tab indentation": "title:\n\t- x\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Load([]byte(body)); err == nil {
+				t.Fatal("this must give an error")
+			}
+		})
 	}
 }

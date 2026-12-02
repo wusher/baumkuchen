@@ -8,6 +8,7 @@ import (
 
 	"github.com/wusher/baumkuchen/internal/blog"
 	"github.com/wusher/baumkuchen/internal/bundle"
+	"github.com/wusher/baumkuchen/internal/content"
 )
 
 // The name of the settings file.
@@ -24,7 +25,77 @@ type settings struct {
 	from string
 	// bytes is the file as it was read, so that a bundle can carry it.
 	bytes []byte
+	// written holds the names the file wrote down. A setting that is not in
+	// it is only the default in the code, and a caller that needs to tell
+	// the two apart looks here.
+	written map[string]bool
+	// inside says the settings came from inside the program. A path in them
+	// is a path inside the program, and not a path on the disk of the
+	// machine the program runs on.
+	inside bool
+	// faviconFlag says the picture on the tab was named on the command line,
+	// and not in the settings file. The two are read from different places:
+	// a path in the settings file starts in the folder the settings file is
+	// in, and a path on the command line starts in the working folder.
+	faviconFlag bool
 }
+
+// favicon gives the picture on the tab: the source it is read from, and the
+// name it has there.
+//
+// A picture that is not named is not given: the picture in the writing is
+// used then, and there is no source to name.
+//
+// A picture named in the settings file is read from the folder the settings
+// file is in, so that the settings file and the picture travel together and
+// the file works wherever it is kept. A picture named on the command line is
+// read from the working folder, which is where the command line was written.
+//
+// The settings inside the program name a picture that is inside the program:
+// the picture travels with the program, and it is read from the files the
+// program carries and not from the disk of the machine it runs on.
+func (s *settings) favicon(bundled fs.FS) (content.Source, string) {
+	name := s.file.Favicon
+	if name == "" {
+		return nil, ""
+	}
+	if s.inside && !s.faviconFlag {
+		if bundled == nil {
+			return nil, name
+		}
+		return content.NewFS(bundled, bundle.Root), name
+	}
+	folder, name := faviconPlace(s.faviconFolder(), name)
+	return content.NewDir(folder), name
+}
+
+// faviconFolder gives the folder a relative path of the picture on the tab
+// starts in: the folder the settings file is in, or the working folder when
+// the picture was named on the command line.
+func (s *settings) faviconFolder() string {
+	if s.faviconFlag {
+		return "."
+	}
+	return s.dir
+}
+
+// faviconPlace gives the folder the picture on the tab is read from, and the
+// name it has there.
+//
+// A path that is absolute names a file on the disk of the machine: the
+// folder that holds it is the one it is in, and the name is the last part of
+// the path. A path that is relative starts in the folder that is given, and
+// keeps the rest of the path.
+func faviconPlace(folder, path string) (string, string) {
+	if filepath.IsAbs(path) {
+		return filepath.Dir(path), filepath.Base(path)
+	}
+	return folder, path
+}
+
+// names says whether the settings file wrote this setting down, rather than
+// it standing at the default.
+func (s *settings) names(setting string) bool { return s.written[setting] }
 
 // resolve gives the path of a folder named in the settings file.
 //
@@ -41,14 +112,20 @@ func (s *settings) resolve(path string) string {
 // findSettings reads the settings for a run.
 //
 // The file named on the command line comes first. Then the one in the posts
-// folder. Then the one in the working folder. Then the one inside a bundled
-// program, which carries the settings it was made with. Last are the defaults
-// in the code.
+// folder. Then the one inside a program that carries one. Then the one in
+// the working folder. Last are the defaults in the code.
 //
-// The settings the program was made with are not read. A copy of the program
-// does not inherit the site it was built from: a build from a folder that
-// holds no settings file is published at the root, and the links it writes
-// carry no folder.
+// The settings inside the program come before the file in the working
+// folder: a bundle is the same site in every folder, and a file in the
+// folder the program happens to run in would make it a different site in
+// each one. The file named on the command line comes first of all, so that
+// a writer can replace them on purpose.
+//
+// The settings of the site the program was made in are not built into it.
+// A copy of the program does not inherit the site it was built from: a build
+// from a folder that holds no settings file is published at the root, and
+// the links it writes carry no folder. A program that carries settings
+// carries them on purpose, and they are the ones inside it.
 //
 // A file that is named and is not there is a mistake, and it is reported as
 // one. A file that is not named and is not there is not a mistake at all:
@@ -63,9 +140,6 @@ func findSettings(explicit, folder string, bundled fs.FS) (*settings, error) {
 			return readSettings(path, folder)
 		}
 	}
-	if _, err := os.Stat(settingsName); err == nil {
-		return readSettings(settingsName, ".")
-	}
 	if bundled != nil {
 		name := bundle.Root + "/" + settingsName
 		raw, err := fs.ReadFile(bundled, name)
@@ -75,20 +149,26 @@ func findSettings(explicit, folder string, bundled fs.FS) (*settings, error) {
 				return nil, fmt.Errorf("the settings inside the program: %w", err)
 			}
 			return &settings{
-				file:  file,
-				dir:   ".",
-				from:  "the settings inside the program",
-				bytes: raw,
+				file:    file,
+				dir:     ".",
+				from:    "the settings inside the program",
+				bytes:   raw,
+				written: blog.Written(raw),
+				inside:  true,
 			}, nil
 		}
 	}
-	// the settings the program was made with are not read: a copy of it does
-	// not inherit the site it was built from
+	if _, err := os.Stat(settingsName); err == nil {
+		return readSettings(settingsName, ".")
+	}
+	// the settings of the site the program was made in are not read: a copy
+	// of it does not inherit the site it was built from
 	return &settings{
-		file:  blog.Defaults(),
-		dir:   ".",
-		from:  "the defaults in the program",
-		bytes: []byte(starterSettings),
+		file:    blog.Defaults(),
+		dir:     ".",
+		from:    "the defaults in the program",
+		bytes:   []byte(starterSettings),
+		written: map[string]bool{},
 	}, nil
 }
 
@@ -102,7 +182,13 @@ func readSettings(path, dir string) (*settings, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return &settings{file: file, dir: dir, from: path, bytes: raw}, nil
+	return &settings{
+		file:    file,
+		dir:     dir,
+		from:    path,
+		bytes:   raw,
+		written: blog.Written(raw),
+	}, nil
 }
 
 // starterSettings is the settings file the init command writes, and the one
@@ -118,6 +204,10 @@ title: Four Depths
 
 # the line under the wordmark
 heading:
+
+# the description search engines and link previews show; a post shows its own
+# Sentence instead. Empty means the default below.
+description: "` + blog.DefaultDescription + `"
 
 # the picture the browser shows on the tab
 favicon:
@@ -136,44 +226,9 @@ base:
 addr: 127.0.0.1:8080
 `
 
-// starterPost is the one post the init command writes, so a new site has a
-// page to show. It carries all five depths, and it is the pattern for the
-// next one.
-const starterPost = `---
-tag: hello
----
-
-# Hello
-
-# Sentence
-
-This is the first post of a new site, written at five lengths.
-
-# Paragraph
-
-This is the first post of a new site. It says the same thing five times, each time at a greater length, and the reader picks the length. Change it, or delete it and write your own.
-
-# Short
-
-This is the first post of a new site. A post is one markdown file with five headings in it: Sentence, Paragraph, Short, Medium and Long. Under each heading is the same idea, written at that length.
-
-The reader moves the slider and the page changes length. A post does not have to carry all five, but the check tells you which ones are missing.
-
-# Medium
-
-This is the first post of a new site. A post is one markdown file with five headings in it: Sentence, Paragraph, Short, Medium and Long. Under each heading is the same idea, written at that length.
-
-The lines at the top of the file are the front matter. A date is written as 2026-01-31; without one, the time of the file is used. A line that says draft: true holds the post back from the built site.
-
-Pictures go in a folder named images beside the posts, and a post asks for one at /media/ and its name.
-
-# Long
-
-This is the first post of a new site. A post is one markdown file with five headings in it: Sentence, Paragraph, Short, Medium and Long. Under each heading is the same idea, written at that length.
-
-The lines at the top of the file are the front matter. A date is written as 2026-01-31; without one, the time of the file is used. A line that says draft: true holds the post back from the built site.
-
-Pictures go in a folder named images beside the posts, and a post asks for one at /media/ and its name.
-
-Three commands do the rest. The serve command shows the site on this machine and refreshes the page when a file changes. The check command says what is wrong with the posts. The build command writes the site as plain files, ready to publish.
-`
+// starterPost is the first post the init command writes, so that a new site
+// has something in it and the shape of a post is shown.
+//
+// The post itself is written by the blog package, where the depths are: the
+// names of the depths are said in one place only.
+var starterPost = blog.StarterPost()

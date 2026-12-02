@@ -3,12 +3,17 @@ package blog
 import (
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/wusher/baumkuchen/internal/content"
 )
 
 // Every route the site answers on, and the ones it refuses.
@@ -134,7 +139,7 @@ func TestLiveReloadsTemplatesAndCSS(t *testing.T) {
 	postFile(t, posts, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
 	files := os.DirFS(root)
 	site, err := New(Config{
-		Posts: posts, Templates: files, Static: files,
+		Content: content.NewDir(posts), Templates: files, Static: files,
 		LiveReload: true, DevFiles: true,
 	})
 	if err != nil {
@@ -196,6 +201,9 @@ func TestTheBrowserIsToldWhenAPostChanges(t *testing.T) {
 	write(t, dir, "open.md",
 		"---\ndate: 2026-01-02\ntag: earth\n---\n\n# Open\n\n# Sentence\n\n"+
 			"A line written after the server started.\n")
+	// the mark is held for a moment, so the store is given the time to look
+	// at the writing again
+	time.Sleep(VersionWindow + 20*time.Millisecond)
 	after := reloadVersions(t, site)
 
 	// assert
@@ -219,13 +227,13 @@ func TestTheFilesOnDiskBelongToTheDevelopmentMode(t *testing.T) {
 	postFile(t, posts, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
 	files := os.DirFS(root)
 	plain, err := New(Config{
-		Posts: posts, Templates: files, Static: files, LiveReload: true,
+		Content: content.NewDir(posts), Templates: files, Static: files, LiveReload: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	dev, err := New(Config{
-		Posts: posts, Templates: files, Static: files,
+		Content: content.NewDir(posts), Templates: files, Static: files,
 		LiveReload: true, DevFiles: true,
 	})
 	if err != nil {
@@ -326,6 +334,41 @@ func reloadVersions(t *testing.T, site *Site) map[string]string {
 	return versions
 }
 
+// Ten requests for the reload mark inside a tenth of a second read the
+// writing once, and not once for every request.
+func TestTenReloadRequestsReadTheWritingOnce(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
+	src := &countingSource{Source: content.NewDir(dir)}
+	root := os.DirFS("../..")
+	site, err := New(Config{
+		Content: src, Templates: root, Static: root, LiveReload: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(site.routes())
+	defer srv.Close()
+	looks := src.looks
+	// the window is let pass, so that the first request reads the writing
+	time.Sleep(VersionWindow + 20*time.Millisecond)
+
+	// act
+	for i := 0; i < 10; i++ {
+		res, err := http.Get(srv.URL + "/__baumkuchen_reload")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+	}
+
+	// assert
+	if got := src.looks - looks; got != 1 {
+		t.Errorf("the writing was read %d times for ten requests, want 1", got)
+	}
+}
+
 // What the command prints when it starts.
 func TestCountsAndIncomplete(t *testing.T) {
 	// arrange
@@ -358,7 +401,7 @@ func TestTheSiteReportsWhatItCannotDo(t *testing.T) {
 	// act
 	renderErr := site.renderTo(io.Discard, "nowhere.html", pageData{})
 	serveErr := site.Serve("this is not an address")
-	_, newErr := New(Config{Posts: "no/such/folder", Templates: root, Static: root})
+	_, newErr := New(Config{Content: content.NewDir("no/such/folder"), Templates: root, Static: root})
 
 	// assert
 	if renderErr == nil {
@@ -490,4 +533,48 @@ func TestPageCarriesTheOpeningDepth(t *testing.T) {
 	if strings.Contains(plain, "data-depth") {
 		t.Error("a page that asked for nothing must carry no depth")
 	}
+}
+
+// A stylesheet inside the program cannot change, so a request for the reload
+// mark does not read it again; the mark comes from the one reading at start.
+func TestReloadRequestsDoNotReadTheStylesheetAgain(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
+	root := &readCountFS{FS: os.DirFS("../..")}
+	site, err := New(Config{
+		Content: content.NewDir(dir), Templates: root, Static: root, LiveReload: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(site.routes())
+	defer srv.Close()
+	reads := root.css.Load()
+
+	// act
+	for i := 0; i < 10; i++ {
+		res, err := http.Get(srv.URL + "/__baumkuchen_reload")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+	}
+
+	// assert
+	if got := root.css.Load() - reads; got != 0 {
+		t.Errorf("the stylesheet was read %d times for ten requests, want 0", got)
+	}
+}
+
+type readCountFS struct {
+	fs.FS
+	css atomic.Int64
+}
+
+func (r *readCountFS) Open(name string) (fs.File, error) {
+	if strings.HasSuffix(name, ".css") {
+		r.css.Add(1)
+	}
+	return r.FS.Open(name)
 }

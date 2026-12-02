@@ -3,6 +3,7 @@ package blog
 
 import (
 	"fmt"
+	"html"
 	"html/template"
 	"regexp"
 	"strings"
@@ -35,7 +36,10 @@ type Post struct {
 	Levels    []Level
 	Published bool
 	Missing   []string
-	File      string
+	// Duplicates names the depths the file writes under more than one heading.
+	// Their text is joined in file order, not dropped.
+	Duplicates []string
+	File       string
 
 	// Draft keeps a post off the built site. It is still on the index and
 	// still readable while the server runs, with a mark, so a writer sees it
@@ -51,8 +55,13 @@ type Post struct {
 	// beats the depth the reader last chose, and the address beats it.
 	Depth string
 	// BadDate is the date in the front matter that could not be read. It is
-	// empty when there was no date, or when the one there was read.
+	// empty when there was no date, when the date line was blank, or when the
+	// one there was read: DateBroken tells those apart.
 	BadDate string
+	// DateBroken is true when the front matter has a date line that could not
+	// be read, a blank one included. A post with no date line at all leaves it
+	// false, and takes the time of its file.
+	DateBroken bool
 }
 
 // Lead gives the one sentence version. A post that does not carry that depth
@@ -93,9 +102,6 @@ func firstBlock(h template.HTML) template.HTML {
 	return h
 }
 
-// Read gives the reading time of the whole post.
-func (p *Post) Read() string { return cardTime(p.Words()) }
-
 // WordRange gives the shortest and the longest depth, as "46–1446".
 func (p *Post) WordRange() string {
 	lo, hi := p.span()
@@ -132,19 +138,73 @@ func (p *Post) span() (int, int) {
 	return lo, hi
 }
 
-// Words gives the word count of every depth, added together.
-func (p *Post) Words() int {
-	n := 0
-	for _, l := range p.Levels {
-		n += l.Words
-	}
-	return n
-}
-
 func (p *Post) DateText() string {
 	if p.Date.IsZero() {
 		return ""
 	}
 	// the short month: "20 Aug 2026", which the page then sets in lower case
 	return p.Date.Format("2 Jan 2006")
+}
+
+var (
+	// footnoteRefRe matches the raised number a footnote reference leaves in
+	// the text, and footnoteListRe the list of notes at the foot of a depth.
+	footnoteRefRe  = regexp.MustCompile(`(?s)<sup[^>]*id="fnref[^"]*"[^>]*>.*?</sup>`)
+	footnoteListRe = regexp.MustCompile(`(?s)<div[^>]*class="footnotes"[^>]*>.*</div>`)
+	// blockTagRe matches the tags that separate one run of text from the next.
+	blockTagRe = regexp.MustCompile(`(?i)</?(p|div|li|ul|ol|br|hr|h[1-6]|blockquote|pre|table|tr|td|th)\b[^>]*>`)
+	tagRe      = regexp.MustCompile(`<[^>]*>`)
+)
+
+// minSentence is the length under which a first "sentence" is too short to be
+// one: "Dr." is a title, not a sentence, so the text runs on to the next stop.
+const minSentence = 20
+
+// sentenceEnd finds a possible end of a sentence: a stop, then a space.
+var sentenceEnd = regexp.MustCompile(`[.!?]["')\]]*(\s|$)`)
+
+// plainText turns the HTML of a depth into one line of plain text. Footnote
+// references and notes are dropped first; a block tag becomes a space, but an
+// inline tag leaves nothing, so "<b>twice</b>." stays "twice.".
+func plainText(h template.HTML) string {
+	s := footnoteRefRe.ReplaceAllString(string(withoutPictures(h)), "")
+	s = footnoteListRe.ReplaceAllString(s, "")
+	s = blockTagRe.ReplaceAllString(s, " ")
+	s = html.UnescapeString(tagRe.ReplaceAllString(s, ""))
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// firstSentence cuts text after its first sentence. A sentence shorter than
+// minSentence characters, not counting its stop, runs on to the next one.
+func firstSentence(s string) string {
+	from := 0
+	for _, loc := range sentenceEnd.FindAllStringSubmatchIndex(s, -1) {
+		end := loc[2]
+		if len([]rune(strings.TrimRight(s[:end], " .!?\"')]"))) < minSentence {
+			continue
+		}
+		return strings.TrimSpace(s[from:end])
+	}
+	return strings.TrimSpace(s)
+}
+
+// Description gives the text for the description meta tag of the post's page:
+// its Sentence depth as plain text, or the first sentence of its shortest
+// depth. A post with no text gives "".
+func (p *Post) Description() string {
+	for _, l := range p.Levels {
+		if l.Key == "sentence" {
+			if s := plainText(l.HTML); s != "" {
+				return s
+			}
+		}
+	}
+	for _, l := range p.Levels {
+		s := plainText(firstBlock(withoutPictures(l.HTML)))
+		if s == "" {
+			continue
+		}
+		return firstSentence(s)
+	}
+	return ""
 }

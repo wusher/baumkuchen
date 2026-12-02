@@ -28,10 +28,16 @@
      before the slider, because the slider takes the depths that are not on
      screen out of the page, and a picture that is not in the page is not
      found. */
+  /* The name of the control says what the picture shows, so two pictures are
+     two different buttons. A picture with no alt text and no caption keeps the
+     plain action as its name. */
   [].slice.call(document.querySelectorAll('.level img')).forEach(function (img) {
+    var alt = (img.getAttribute('alt') || '').trim();
+    var next = img.nextElementSibling;
+    var what = alt || (next && next.tagName === 'EM' ? next.textContent.trim() : '');
     img.tabIndex = 0;
     img.setAttribute('role', 'button');
-    img.setAttribute('aria-label', 'See the picture full screen');
+    img.setAttribute('aria-label', 'See the picture full screen' + (what ? ': ' + what : ''));
   });
 
   /* ---- depth slider ---- */
@@ -152,6 +158,34 @@
   var lock = function (h) { box.style.height = h + 'px'; };
 
   var last = levels.length - 1;
+
+  /* The box is held at the height of the depth on screen. That height is only
+     right at the moment it was read: a picture with no size of its own, a web
+     font or a late style makes the text taller afterwards, and the footer
+     would sit on a height that is no longer true. So the depth on screen is
+     watched, and the height is read again when it changes. Only that depth is
+     watched: a depth that has been put away loads its pictures too, and what
+     it measures is nobody's business. While one depth is changing into
+     another the move measures for itself and the watch keeps out of it. */
+  var moving = false;
+  var watcher = null;
+  var refit = function () {
+    if (moving) return;
+    var h = height(levels[cur]);
+    if (box.style.height === h + 'px') return;
+    box.classList.add('no-anim');
+    lock(h);
+    requestAnimationFrame(function () { box.classList.remove('no-anim'); });
+  };
+  var watch = function (el) {
+    if (!watcher) return;
+    watcher.disconnect();
+    watcher.observe(el);
+  };
+  if (typeof ResizeObserver === 'function') {
+    watcher = new ResizeObserver(refit);
+    window.addEventListener('pagehide', function () { watcher.disconnect(); });
+  }
 
   /* the thumb slides freely; only the fill follows it pixel by pixel */
   var paint = function (raw) {
@@ -353,6 +387,8 @@
     lock(target);
 
     cur = next;
+    moving = true;
+    watch(into);
     ends();
 
     /* the old text is dropped the moment its last word has closed up, so
@@ -369,6 +405,8 @@
       strip(levels[cur]);
       box.style.height = height(levels[cur]) + 'px';
       settle();
+      moving = false;
+      watch(levels[cur]);   /* a size seen while it moved is read once more */
     }, doneAt);
   }
 
@@ -417,7 +455,13 @@
 
   /* whole steps for the keyboard, whatever the slider allows the mouse */
   /* one move, from wherever it was asked for: a key, or one of the two steps */
+  /* While a picture is open full screen the lightbox owns the keyboard: the
+     depth, the address and the saved choice stay as they are. */
+  var lightboxOpen = function () {
+    return document.documentElement.classList.contains('lb-open');
+  };
   var moveTo = function (to) {
+    if (lightboxOpen()) return;
     to = Math.max(0, Math.min(last, to));
     if (to === cur) return;
     go(to);
@@ -443,6 +487,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (lightboxOpen()) return;
     var t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     e.preventDefault();
@@ -472,6 +517,15 @@
   put(cur);
   lock(height(levels[cur]));
   requestAnimationFrame(function () { box.classList.remove('no-anim'); });
+  watch(levels[cur]);
+  /* where a browser has no ResizeObserver, the one thing it can still say is
+     that a picture arrived. It is heard here, on the box, and only the depth
+     on screen is believed. */
+  if (!watcher) {
+    box.addEventListener('load', function (e) {
+      if (levels[cur].contains(e.target)) refit();
+    }, true);
+  }
 
   /* coming back to the page: the thumb belongs at the depth on screen */
   document.addEventListener('visibilitychange', function () {
@@ -525,12 +579,22 @@
 (function () {
   var lb, pic, cap, shutBtn, opener;
 
+  /* What the picture shows: its alt text, or else the caption that follows it. */
+  function describe(img) {
+    var alt = (img.getAttribute('alt') || '').trim();
+    if (alt) return alt;
+    var next = img.nextElementSibling;
+    if (next && next.tagName === 'EM') return next.textContent.trim();
+    return '';
+  }
+
   function build() {
     lb = document.createElement('div');
     lb.className = 'lb';
     lb.hidden = true;
     lb.setAttribute('role', 'dialog');
     lb.setAttribute('aria-modal', 'true');
+    lb.setAttribute('aria-label', 'The picture');
     lb.innerHTML =
       '<button class="lb-x" type="button" aria-label="Close the picture">×</button>' +
       '<figure class="lb-body"><img class="lb-pic" alt=""><figcaption class="lb-cap"></figcaption></figure>';
@@ -558,6 +622,8 @@
     opener = img;
     pic.src = img.currentSrc || img.src;
     pic.alt = img.getAttribute('alt') || '';
+    /* the dialog is named for the picture it shows, so it is announced */
+    lb.setAttribute('aria-label', describe(img) || 'The picture');
     var text = captionOf(img);
     cap.textContent = text;
     cap.hidden = !text;

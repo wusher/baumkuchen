@@ -1,7 +1,14 @@
 package blog
 
 import (
+	"github.com/wusher/baumkuchen/internal/content"
+	"html/template"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -173,7 +180,6 @@ func TestCleanBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, dir, "notes.txt", "a file of the writer's own")
-	write(t, dir, "favicon.png", "the icon of the earlier build")
 
 	// act
 	err := CleanBuild(dir)
@@ -185,15 +191,12 @@ func TestCleanBuild(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "index.html")); err == nil {
 		t.Error("the index of the earlier build is still there")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "favicon.png")); err == nil {
-		t.Error("the icon of the earlier build is still there")
-	}
 	if _, err := os.Stat(filepath.Join(dir, "notes.txt")); err != nil {
 		t.Error("the clean took a file that was not the build's")
 	}
 }
 
-// A folder that holds files but no index.html is not a build, and is not
+// A folder that holds files but no manifest is not a build, and is not
 // emptied.
 func TestCleanBuildRefusesAFolderThatIsNotABuild(t *testing.T) {
 	// arrange
@@ -319,6 +322,52 @@ func TestBasePath(t *testing.T) {
 	}
 }
 
+// A link in the HTML an author wrote is rewritten whatever its quotes,
+// spacing or case, and only a link: protocol-relative addresses and text that
+// merely looks like a link stay as they are.
+func TestBasePathAuthorHTML(t *testing.T) {
+	// arrange
+	page := []byte(`<a href='/single'>a</a> <a href = "/spaced">b</a> <a href=/bare>c</a>` +
+		` <A HREF="/upper">d</A> <IMG SRC='/media/x.png'> <a` + "\n" + `href="/newline">e</a>` +
+		` <a href=/>root</a> <a href='/'>root2</a> <a data-x="1" href="/after-attr">f</a>` +
+		` <a href="//cdn.example.com/p">g</a> <a href='//cdn.example.com/q'>h</a>` +
+		` <a href=//cdn.example.com/r>i</a> <a href="/\\evil.example.com">j</a>` +
+		` <a href="https://example.com/s">k</a> <a href="rel/ative">l</a>` +
+		` <img data-src="/lazy.png"> <a title="see href=&quot;/x&quot;" href="/t">m</a>` +
+		` <p>write href="/text" or src='/text2' in a link</p>` +
+		` <code>&lt;a href="/code"&gt;</code> <!-- <a href="/comment"> -->` +
+		` <script>var a = '<a href="/script">';</script><style>a[href="/css"]{}</style>` +
+		` <a href="/last">z</a>`)
+
+	// act
+	got := string(withBase(page, "/demo"))
+
+	// assert
+	for _, want := range []string{
+		`href='/demo/single'`, `href = "/demo/spaced"`, `href=/demo/bare`,
+		`HREF="/demo/upper"`, `SRC='/demo/media/x.png'`, `href="/demo/newline"`,
+		`href=/demo/>root`, `href='/demo/'>root2`, `href="/demo/after-attr"`,
+		`href="//cdn.example.com/p"`, `href='//cdn.example.com/q'`,
+		`href=//cdn.example.com/r`, `href="/\\evil.example.com"`,
+		`href="https://example.com/s"`, `href="rel/ative"`,
+		`data-src="/lazy.png"`, `href="/demo/t"`,
+		`title="see href=&quot;/x&quot;"`,
+		`write href="/text" or src='/text2' in a link`,
+		`&lt;a href="/code"&gt;`, `<!-- <a href="/comment"> -->`,
+		`'<a href="/script">'`, `a[href="/css"]{}`, `href="/demo/last"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s from\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "/demo/demo") {
+		t.Errorf("the folder was written twice:\n%s", got)
+	}
+	if again := string(withBase([]byte(got), "")); again != got {
+		t.Error("with no folder given, the page must come back as it was")
+	}
+}
+
 // The folder is tidied, whatever shape it arrives in.
 func TestCleanBase(t *testing.T) {
 	// arrange
@@ -350,7 +399,7 @@ func TestExportUnderAFolder(t *testing.T) {
 	dir := t.TempDir()
 	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
 	root := os.DirFS("../..")
-	site, err := New(Config{Posts: dir, Templates: root, Static: root, Base: "baumkuchen/"})
+	site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Base: "baumkuchen/"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,5 +423,336 @@ func TestExportUnderAFolder(t *testing.T) {
 	}
 	if strings.Contains(index, `href="/static`) || strings.Contains(index, `href="/post`) {
 		t.Error("a link was left at the root")
+	}
+}
+
+// The HTML an author wrote inside a post is rewritten by a real export too,
+// whatever its quotes, spacing or case, and its protocol-relative links stay.
+func TestExportRewritesAuthorHTML(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	write(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n\n# One\n\n# Sentence\n\n"+
+		`<a href='/single'>a</a> <a href = "/spaced">b</a> <A HREF=/bare>c</A> <img SRC='/media/p.png'>`+
+		` <a href="//cdn.example.com/x">d</a> <a href=//cdn.example.com/y>e</a>`+"\n\n"+
+		"Write `href=\"/text\"` in a link.\n")
+	root := os.DirFS("../..")
+	site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Base: "/demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+
+	// act
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	post := readFile(t, filepath.Join(out, "post", "one", "index.html"))
+
+	// assert
+	for _, want := range []string{
+		`href='/demo/single'`, `href = "/demo/spaced"`, `HREF=/demo/bare`,
+		`SRC='/demo/media/p.png'`, `href="//cdn.example.com/x"`, `href=//cdn.example.com/y`,
+		`href=&quot;/text&quot;`,
+	} {
+		if !strings.Contains(post, want) {
+			t.Errorf("the post is missing %s in\n%s", want, post)
+		}
+	}
+}
+
+// slugs a file name can hold that a URL would otherwise read as something else
+var awkwardSlugs = []string{"What #1?", "100% sure", "a%2Fb", "two words", "café ünï", "q?x=1#frag"}
+
+// TestPostLinksReachTheirPostLive follows the generated href of each post to
+// the post, over real HTTP, as a browser would: the path is cut at ? and #,
+// then read back from its escapes.
+func TestPostLinksReachTheirPostLive(t *testing.T) {
+	dir := t.TempDir()
+	for _, slug := range awkwardSlugs {
+		postFile(t, dir, slug+".md", "---\ndate: 2026-01-01\n---\n", "T "+slug)
+	}
+	site := testSite(t, dir)
+	srv := httptest.NewServer(site.routes())
+	defer srv.Close()
+
+	index := httpBody(t, srv.URL+"/")
+	for _, slug := range awkwardSlugs {
+		want := `href="` + PostPath(slug) + `"`
+		if !strings.Contains(index, want) {
+			t.Fatalf("index lacks %s", want)
+		}
+		u, err := url.Parse(srv.URL + PostPath(slug))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Fragment != "" || u.RawQuery != "" || u.Path != "/post/"+slug {
+			t.Errorf("%q: href leaks fragment/query or double-encodes: path=%q q=%q f=%q", slug, u.Path, u.RawQuery, u.Fragment)
+		}
+		if body := httpBody(t, u.String()); !strings.Contains(body, "T "+template.HTMLEscapeString(slug)) {
+			t.Errorf("%q: followed href did not reach the post", slug)
+		}
+	}
+}
+
+// TestPostLinksReachTheirPostStatic exports the site, serves the folder as a
+// static host does (decoded path to file), and follows each href under a base.
+func TestPostLinksReachTheirPostStatic(t *testing.T) {
+	dir := t.TempDir()
+	for _, slug := range awkwardSlugs {
+		postFile(t, dir, slug+".md", "---\ndate: 2026-01-01\n---\n", "T "+slug)
+	}
+	root := os.DirFS("../..")
+	site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Base: "blog"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	host := httptest.NewServer(staticHost(out, "/blog"))
+	defer host.Close()
+	index := httpBody(t, host.URL+"/blog/")
+	for _, slug := range awkwardSlugs {
+		want := `href="/blog` + PostPath(slug) + `"`
+		if !strings.Contains(index, want) {
+			t.Fatalf("exported index lacks %s", want)
+		}
+		if body := httpBody(t, host.URL+"/blog"+PostPath(slug)); !strings.Contains(body, "T "+template.HTMLEscapeString(slug)) {
+			t.Errorf("%q: static href did not reach the exported post", slug)
+		}
+	}
+}
+
+func httpBody(t *testing.T, u string) string {
+	t.Helper()
+	res, err := http.Get(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 200 {
+		t.Fatalf("GET %s: %d (final %s)", u, res.StatusCode, res.Request.URL)
+	}
+	return string(b)
+}
+
+// staticHost serves a folder the way a static host does: the decoded path
+// names a file, and a folder answers with its index.html. (net/http's own
+// file server redirects a folder with a # or ? in its name to a broken
+// address, which is a fault of that server, not of the site.)
+func staticHost(dir, base string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rel := strings.TrimPrefix(path.Clean(r.URL.Path), base)
+		file := filepath.Join(dir, filepath.FromSlash(rel))
+		if fi, err := os.Stat(file); err == nil && fi.IsDir() {
+			file = filepath.Join(file, "index.html")
+		}
+		http.ServeFile(w, r, file)
+	})
+}
+
+// draftSite builds a site with one post, "hello", written with the front
+// matter given.
+func draftSite(t *testing.T, posts, front string) *Site {
+	t.Helper()
+	postFile(t, posts, "hello.md", front, "Hello")
+	return testSite(t, posts)
+}
+
+func pageExists(out, slug string) bool {
+	_, err := os.Stat(filepath.Join(out, "post", slug, "index.html"))
+	return err == nil
+}
+
+// A post that was published and is a draft now must not stay in the build.
+func TestExportRemovesThePageOfAPostThatBecameADraft(t *testing.T) {
+	// arrange
+	posts, out := t.TempDir(), t.TempDir()
+	if _, err := draftSite(t, posts, "---\ndate: 2026-01-02\n---\n").Export(out); err != nil {
+		t.Fatal(err)
+	}
+	if !pageExists(out, "hello") {
+		t.Fatal("the post was not published")
+	}
+	write(t, out, "notes.txt", "the writer's own")
+	if err := os.MkdirAll(filepath.Join(out, "post", "hello"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(out, "post", "hello"), "extra.txt", "the writer's own, beside the page")
+
+	// act
+	_, err := draftSite(t, posts, "---\ndate: 2026-01-02\ndraft: true\n---\n").Export(out)
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pageExists(out, "hello") {
+		t.Error("the page of the draft is still in the build")
+	}
+	for _, keep := range []string{"notes.txt", "post/hello/extra.txt", "index.html"} {
+		if _, err := os.Stat(filepath.Join(out, filepath.FromSlash(keep))); err != nil {
+			t.Errorf("%s was taken: %v", keep, err)
+		}
+	}
+}
+
+// A preview with the drafts, then a normal release, leaves no draft behind.
+func TestExportRemovesTheDraftPagesOfAPreview(t *testing.T) {
+	// arrange
+	site, _ := siteWithPosts(t)
+	out := t.TempDir()
+	if _, err := site.ExportWith(out, true); err != nil {
+		t.Fatal(err)
+	}
+	if !pageExists(out, "hidden") {
+		t.Fatal("the preview did not hold the draft")
+	}
+
+	// act
+	_, err := site.ExportWith(out, false)
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pageExists(out, "hidden") {
+		t.Error("the draft of the preview is still in the release")
+	}
+	if _, err := os.Stat(filepath.Join(out, "post", "hidden")); err == nil {
+		t.Error("the empty folder of the draft was left")
+	}
+	if !pageExists(out, "open") {
+		t.Error("the published post is gone")
+	}
+}
+
+// A page of a draft that the build did not write is not removed. The build is
+// refused, and writes nothing.
+func TestExportRefusesADraftPageItDidNotWrite(t *testing.T) {
+	// arrange
+	site, _ := siteWithPosts(t)
+	out := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(out, "post", "hidden"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	page := write(t, filepath.Join(out, "post", "hidden"), "index.html", "the writer's own")
+
+	// act
+	_, err := site.Export(out)
+
+	// assert
+	if err == nil || !strings.Contains(err.Error(), "post/hidden/index.html") ||
+		!strings.Contains(err.Error(), "--clean") {
+		t.Fatalf("the build was not refused with a way forward: %v", err)
+	}
+	if b, _ := os.ReadFile(page); string(b) != "the writer's own" {
+		t.Error("the page was changed")
+	}
+	if _, err := os.Stat(filepath.Join(out, "index.html")); err == nil {
+		t.Error("the refused build wrote files")
+	}
+}
+
+// A folder name is text. A $ in it is a $, not the start of a replacement:
+// /$news and /$1 reach the page exactly as written, and nothing is expanded.
+func TestExportBaseWithDollarIsLiteral(t *testing.T) {
+	for _, base := range []string{"/$news", "/$1"} {
+		t.Run(base, func(t *testing.T) {
+			// arrange
+			dir := t.TempDir()
+			write(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n\n# One\n\n# Sentence\n\n"+
+				`<a href="https://example.com/x">out</a> <a href="//cdn.example.com/y">cdn</a> <a href="rel/z">rel</a>`+"\n")
+			root := os.DirFS("../..")
+			site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Base: base})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := t.TempDir()
+
+			// act
+			if _, err := site.Export(out); err != nil {
+				t.Fatal(err)
+			}
+			index := readFile(t, filepath.Join(out, "index.html"))
+			post := readFile(t, filepath.Join(out, "post", "one", "index.html"))
+
+			// assert
+			for _, want := range []string{
+				`href="` + base + `/static/style.css"`, // stylesheet
+				`href="` + base + `/post/one"`,         // post link
+			} {
+				if !strings.Contains(index, want) {
+					t.Errorf("the index is missing %s in\n%s", want, index)
+				}
+			}
+			if !strings.Contains(post, `href="`+base+`/"`) { // root link
+				t.Errorf("the post is missing the root link %s/ in\n%s", base, post)
+			}
+			for _, want := range []string{`href="https://example.com/x"`, `href="//cdn.example.com/y"`, `href="rel/z"`} {
+				if !strings.Contains(post, want) {
+					t.Errorf("the post changed %s in\n%s", want, post)
+				}
+			}
+		})
+	}
+}
+
+// A dangling picture below the images folder is an error that names it, and
+// the build does not report success after stopping at it.
+func TestExportFailsOnAMissingPictureEntry(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
+	images := filepath.Join(dir, "images")
+	if err := os.MkdirAll(images, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "nowhere.jpg"), filepath.Join(images, "a-broken.jpg")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	write(t, images, "z-good.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")
+	site := testSite(t, dir)
+
+	// act
+	_, err := site.Export(t.TempDir())
+
+	// assert
+	if err == nil {
+		t.Fatal("a picture that cannot be read must fail the build")
+	}
+	if !strings.Contains(err.Error(), "a-broken.jpg") {
+		t.Errorf("the error must name the entry, got: %v", err)
+	}
+}
+
+// Several ordinary pictures are all copied.
+func TestExportCopiesSeveralPictures(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	postFile(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
+	images := filepath.Join(dir, "images")
+	if err := os.MkdirAll(images, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, images, "a.jpg", "not really a picture")
+	write(t, images, "b.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")
+	write(t, images, "c.png", "not really a picture either")
+	site := testSite(t, dir)
+	out := t.TempDir()
+
+	// act
+	_, err := site.Export(out)
+
+	// assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.jpg", "b.svg", "c.png"} {
+		if _, err := os.Stat(filepath.Join(out, "media", name)); err != nil {
+			t.Errorf("%s was not copied: %v", name, err)
+		}
 	}
 }

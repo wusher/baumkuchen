@@ -14,9 +14,19 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/wusher/baumkuchen/internal/content"
 )
+
+// VersionWindow is how long the store keeps the mark of the writing without
+// reading the disk again.
+//
+// A browser asks for the mark every half second, and a page that is opened
+// asks for it as well. A burst of questions inside this window is answered
+// from the mark the store already holds, so the writing is looked at once and
+// not once for every question.
+const VersionWindow = 300 * time.Millisecond
 
 type Store struct {
 	src content.Source
@@ -30,6 +40,16 @@ type Store struct {
 	incomplete []*Post
 	bySlug     map[string]*Post
 	stamp      string
+	// markMu guards the mark of the writing and the time it was read.
+	markMu sync.Mutex
+	// mark is the mark of the writing as it was last read, and markSeen is
+	// when it was read. A question that comes inside VersionWindow is
+	// answered from these, and the disk is left alone.
+	mark     string
+	markSeen time.Time
+	// warn says what is wrong with the writing. A store that was made
+	// without a logger says nothing.
+	warn *log.Logger
 	// duplicates holds the slugs two files both want. The first one keeps
 	// the slug, and the other is named here rather than lost.
 	duplicates []Duplicate
@@ -44,11 +64,6 @@ type Duplicate struct {
 	First string
 	// Second is the file that does not.
 	Second string
-}
-
-// NewStore reads the posts in the folder at dir.
-func NewStore(dir string) *Store {
-	return NewStoreFrom(content.NewDir(dir))
 }
 
 // NewStoreFrom reads the posts a source holds.
@@ -78,7 +93,19 @@ func (s *Store) heldBack(file string) bool {
 	return false
 }
 
+// stamper is a source that can give the mark of all its files in one scan.
+type stamper interface {
+	Stamp() (string, error)
+}
+
 func (s *Store) fingerprint() string {
+	if st, ok := s.src.(stamper); ok {
+		stamp, err := st.Stamp()
+		if err != nil {
+			return "missing"
+		}
+		return stamp
+	}
 	paths, err := s.markdown()
 	if err != nil {
 		return "missing"
@@ -103,14 +130,45 @@ func (s *Store) fingerprint() string {
 // The mark is about the files, not about what was read from them: a file
 // that was changed and cannot be read still changes the mark, because the
 // writer has to see what is wrong with it.
+//
+// The store keeps the mark and the time it was read. A question that comes
+// within VersionWindow of that time is answered from the mark it holds, so
+// that a burst of questions reads the disk once and not once for each of
+// them.
 func (s *Store) Version() string {
-	sum := sha256.Sum256([]byte(s.fingerprint()))
+	s.markMu.Lock()
+	defer s.markMu.Unlock()
+	if s.mark != "" && time.Since(s.markSeen) < VersionWindow {
+		return s.mark
+	}
+	s.mark = markOf(s.fingerprint())
+	s.markSeen = time.Now()
+	return s.mark
+}
+
+// remember keeps the mark of the writing, and the time it was read.
+//
+// The store has just read the disk, so it knows the mark of the writing as it
+// is now. A question that comes soon after is answered from this mark, and
+// the disk is not read again for nothing.
+func (s *Store) remember(print string) {
+	s.markMu.Lock()
+	s.mark = markOf(print)
+	s.markSeen = time.Now()
+	s.markMu.Unlock()
+}
+
+// markOf gives the mark of a fingerprint.
+func markOf(print string) string {
+	sum := sha256.Sum256([]byte(print))
 	return hex.EncodeToString(sum[:])
 }
 
 // Refresh rereads the folder only when a file changed.
 func (s *Store) Refresh() error {
 	fp := s.fingerprint()
+	// the disk was read, so the mark of the writing is known as it is now
+	s.remember(fp)
 	s.mu.RLock()
 	same := fp == s.stamp
 	s.mu.RUnlock()
@@ -136,7 +194,7 @@ func (s *Store) Refresh() error {
 		if first, taken := bySlug[p.Slug]; taken {
 			// two files of the same name in different folders would answer at
 			// one URL; the first one keeps it, and the other is named here
-			log.Printf("two files want /post/%s: %s and %s", p.Slug, first.File, p.File)
+			s.warnf("two files want /post/%s: %s and %s", p.Slug, first.File, p.File)
 			duplicates = append(duplicates, Duplicate{Slug: p.Slug, First: first.File, Second: p.File})
 			continue
 		}
@@ -158,6 +216,16 @@ func (s *Store) Refresh() error {
 	s.duplicates = duplicates
 	s.mu.Unlock()
 	return nil
+}
+
+// warnf says what is wrong with the writing.
+//
+// A store that was made without a logger says nothing at all.
+func (s *Store) warnf(format string, args ...any) {
+	if s.warn == nil {
+		return
+	}
+	s.warn.Printf(format, args...)
 }
 
 // Duplicates gives the slugs two files both want, so the check can say so.

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -33,6 +34,12 @@ type work struct {
 	set *settings
 	// bundled is the content carried inside the program, when it carries any.
 	bundled fs.FS
+	// info says what is happening, as the program goes along. The quiet flag
+	// hides it.
+	info *log.Logger
+	// warning says what is wrong. It is never hidden: a warning is a thing
+	// the writer has to know.
+	warning *log.Logger
 }
 
 // dispatch reads the command line and does what it asks.
@@ -43,37 +50,74 @@ func dispatch(argv []string, stdout, stderr io.Writer) error {
 	}
 	w := &work{out: stdout, err: stderr, cmd: cmd}
 	w.setupLog()
-	if cmd.globals.help {
+	if cmd.name == "help" {
+		return w.help()
+	}
+	if cmd.bool("help") {
 		fmt.Fprint(stdout, usageText(cmd.name, cmd.named))
 		return nil
 	}
-	switch cmd.name {
-	case "serve":
-		return w.serve()
-	case "build":
-		return w.build()
-	case "bundle":
-		return w.bundle()
-	case "check":
-		return w.check()
-	case "init":
-		return w.init()
-	case "version":
+	// the version is asked for with a flag as well as with a command, so a
+	// script can ask for it without knowing the commands
+	if cmd.bool("version") {
 		return w.version()
 	}
-	return usagef("unknown command %s", cmd.name)
+	c, ok := commandByName(cmd.name)
+	if !ok {
+		return usagef("unknown command %s", cmd.name)
+	}
+	return c.run(w)
+}
+
+// help shows the help: the whole program, or the help of one command.
+//
+// The help is a command as well as a flag, so it can be asked for on its own:
+// baumkuchen help, and baumkuchen help build.
+func (w *work) help() error {
+	if w.cmd.subject != "" {
+		fmt.Fprint(w.out, commandUsage(w.cmd.subject))
+		return nil
+	}
+	fmt.Fprint(w.out, programUsage())
+	return nil
 }
 
 // setupLog sends the log to the error stream, where it belongs.
 //
 // The result of a command goes to the standard output, so a pipe gets the
-// result and nothing else. The quiet flag says nothing at all but the result.
+// result and nothing else. The quiet flag hides the lines that say what is
+// happening, and not the lines that say what is wrong: a warning is a thing
+// the writer has to know.
 func (w *work) setupLog() {
-	log.SetOutput(w.err)
-	log.SetFlags(0)
-	if w.cmd.globals.quiet {
-		log.SetOutput(io.Discard)
+	err := w.err
+	if err == nil {
+		err = io.Discard
 	}
+	info := io.Writer(err)
+	if w.cmd.bool("quiet") {
+		info = io.Discard
+	}
+	w.info = log.New(info, "", 0)
+	w.warning = log.New(err, "", 0)
+}
+
+// say says what is happening, as the program goes along.
+//
+// The quiet flag hides it, and a work that was made without a logger says
+// nothing at all.
+func (w *work) say(format string, args ...any) {
+	if w.info == nil {
+		return
+	}
+	w.info.Printf(format, args...)
+}
+
+// warn says what is wrong. It is never hidden.
+func (w *work) warn(format string, args ...any) {
+	if w.warning == nil {
+		return
+	}
+	w.warning.Printf(format, args...)
 }
 
 // settings reads the settings for the run, with the flags on top of them.
@@ -85,19 +129,22 @@ func (w *work) settings() (*settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	// the settings file travels with the posts, however the posts were named
-	folder := w.cmd.folder
-	if folder == "" {
-		folder = os.Getenv("BAUMKUCHEN_POSTS")
-	}
-	set, err := findSettings(w.cmd.globals.config, folder, bundled)
+	config, _ := w.cmd.text("config")
+	set, err := findSettings(config, w.cmd.folder, bundled)
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range []string{"title", "heading", "favicon", "base"} {
-		if v, ok := w.cmd.value(name); ok {
+	for _, name := range []string{"title", "heading", "base"} {
+		if v, ok := w.cmd.text(name); ok {
 			set.file.Set(name, v)
 		}
+	}
+	// the picture on the tab is told apart by where it was named: a path on
+	// the command line starts in the working folder, and a path in the
+	// settings file starts in the folder the settings file is in
+	if v, ok := w.cmd.text("favicon"); ok {
+		set.file.Set("favicon", v)
+		set.faviconFlag = true
 	}
 	w.set = set
 	return set, nil
@@ -129,41 +176,88 @@ func (w *work) bundledContent() (fs.FS, error) {
 // The folder named on the command line comes first, then the one in the
 // environment, then the one in the settings. When none of them is there, the
 // posts carried inside the program are used, if it carries any.
+//
+// A folder named on the command line that holds a settings file of its own
+// is read through that file: the posts line in it says where the writing
+// is, and that is where the writing is read from.
+//
+// The settings inside the program do not name a folder on the disk of the
+// machine the program runs on: a path in them is a path inside the program.
+// The posts are the ones it carries, and not the posts folder of the folder
+// it happens to run in.
 func (w *work) postsFolder(set *settings) (folder string, inside bool, err error) {
 	if w.cmd.folder != "" {
 		if !content.NewDir(w.cmd.folder).Exists() {
 			return "", false, fmt.Errorf("no folder at %s", w.cmd.folder)
 		}
-		return sitePosts(set, w.cmd.folder), false, nil
+		if set != nil && set.names("posts") && set.from != "" &&
+			sameFolder(set.from, w.cmd.folder) {
+			folder = set.resolve(set.file.Posts)
+			if content.NewDir(folder).Exists() {
+				return folder, false, nil
+			}
+			return "", false, namedPostsError(folder)
+		}
+		return w.cmd.folder, false, nil
 	}
 	if env := os.Getenv("BAUMKUCHEN_POSTS"); env != "" {
 		if !content.NewDir(env).Exists() {
 			return "", false, fmt.Errorf("BAUMKUCHEN_POSTS: no folder at %s", env)
 		}
-		return sitePosts(set, env), false, nil
+		return env, false, nil
+	}
+	if set.inside {
+		return "", true, nil
 	}
 	if set.file.Posts != "" {
 		folder = set.resolve(set.file.Posts)
 		if content.NewDir(folder).Exists() {
 			return folder, false, nil
 		}
+		// a folder the settings name that is not there is a fault, and the
+		// writing is not looked for anywhere else. The one way out is a
+		// program that carries its own posts, when the name is only missing.
+		if info, statErr := os.Stat(folder); statErr == nil && !info.IsDir() {
+			return "", false, namedPostsError(folder)
+		}
+		if set.names("posts") {
+			files, err := w.bundledContent()
+			if err != nil {
+				return "", false, err
+			}
+			if files == nil {
+				return "", false, namedPostsError(folder)
+			}
+		}
 	}
 	return "", true, nil
 }
 
-// sitePosts gives the folder the posts are in, for a folder that was named.
-//
-// A folder that holds its own settings file is a site, as the init command
-// makes one: the file says where the posts are, and the pictures are beside
-// them. A folder without one is the posts themselves.
-func sitePosts(set *settings, folder string) string {
-	if filepath.Clean(set.dir) != filepath.Clean(folder) || set.file.Posts == "" {
-		return folder
+// namedPostsError says what is wrong with a posts folder the settings name:
+// there is no folder at the path, or the path is a file.
+func namedPostsError(folder string) error {
+	if info, err := os.Stat(folder); err == nil && !info.IsDir() {
+		return fmt.Errorf("the posts setting names %s, which is a file and not a folder", folder)
 	}
-	if sub := set.resolve(set.file.Posts); content.NewDir(sub).Exists() {
-		return sub
+	return fmt.Errorf("the posts setting names %s, and there is no folder there", folder)
+}
+
+// sameFolder says whether a path is in a folder: the settings file of the
+// folder that was named is the one that speaks for it.
+func sameFolder(path, folder string) bool {
+	dir := filepath.Dir(path)
+	if dir == folder {
+		return true
 	}
-	return folder
+	a, err := filepath.Abs(dir)
+	if err != nil {
+		return false
+	}
+	b, err := filepath.Abs(folder)
+	if err != nil {
+		return false
+	}
+	return a == b
 }
 
 // source says where the posts come from.
@@ -205,20 +299,31 @@ func (w *work) site(drafts bool) (*blog.Site, error) {
 	if err != nil {
 		return nil, err
 	}
-	log.Printf("the settings come from %s", set.from)
-	log.Printf("the posts come from %s", src.Label())
+	bundled, err := w.bundledContent()
+	if err != nil {
+		return nil, err
+	}
+	// the picture on the tab is read from where it was named: the folder of
+	// the settings file, the working folder, or the inside of the program
+	icon, iconName := set.favicon(bundled)
+	w.say("the settings come from %s", set.from)
+	w.say("the posts come from %s", src.Label())
 	return blog.New(blog.Config{
-		Content:    src,
-		Templates:  templateFS,
-		Static:     staticFS,
-		Base:       set.file.Base,
-		Title:      set.file.Title,
-		Heading:    set.file.Heading,
-		Favicon:    set.file.Favicon,
-		LiveReload: w.watching(),
-		DevFiles:   w.dev(),
-		HideDrafts: !drafts,
-		DevErrors:  w.dev(),
+		Content:       src,
+		Templates:     templateFS,
+		Static:        staticFS,
+		Base:          set.file.Base,
+		Title:         set.file.Title,
+		Heading:       set.file.Heading,
+		Description:   set.file.Description,
+		Favicon:       iconName,
+		FaviconSource: icon,
+		LiveReload:    w.watching(),
+		DevFiles:      w.dev(),
+		HideDrafts:    !drafts,
+		DevErrors:     w.dev(),
+		Info:          w.info,
+		Warn:          w.warning,
 	})
 }
 
@@ -249,12 +354,12 @@ func (w *work) files() (templates, static fs.FS, err error) {
 func (w *work) watching() bool { return w.cmd.name == "serve" }
 
 // dev says whether the development mode was asked for.
-func (w *work) dev() bool { return w.cmd.was("dev") }
+func (w *work) dev() bool { return w.cmd.bool("dev") }
 
 // addr gives the address the server listens on: the flag, then the settings,
 // then the default in the code.
 func (w *work) addr(set *settings) string {
-	if v, ok := w.cmd.value("addr"); ok {
+	if v, ok := w.cmd.text("addr"); ok {
 		return v
 	}
 	if set.file.Addr != "" {
@@ -266,13 +371,37 @@ func (w *work) addr(set *settings) string {
 // outFolder gives the folder the built site is written into: the flag, then
 // the settings, then the default in the code.
 func (w *work) outFolder(set *settings) string {
-	if v, ok := w.cmd.value("out"); ok {
+	if v, ok := w.cmd.text("out"); ok {
 		return v
 	}
 	if set.file.Dist != "" {
 		return set.resolve(set.file.Dist)
 	}
 	return blog.Defaults().Dist
+}
+
+// checkNamedOut refuses a folder the settings name that a clean must never
+// reach: the root of the disk, the home folder, or the folder the settings
+// file is in. The old Makefile made the same refusal for DIST.
+func checkNamedOut(out, settingsDir string) error {
+	o, err := resolvePath(out)
+	if err != nil {
+		return err
+	}
+	bad := []string{string(filepath.Separator)}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		bad = append(bad, home)
+	}
+	if settingsDir != "" {
+		bad = append(bad, settingsDir)
+	}
+	for _, b := range bad {
+		if r, err := resolvePath(b); err == nil && r == o {
+			return usagef("refusing to clean %s: the settings name it as the folder "+
+				"for the site, and it is not a build folder", o)
+		}
+	}
+	return nil
 }
 
 // serve answers on an address until it cannot.
@@ -282,6 +411,11 @@ func (w *work) serve() error {
 		return err
 	}
 	addr := w.addr(set)
+	// the address is looked at before the writing is read, so a mistake in it
+	// is the first thing the writer hears about
+	if err := checkAddr(addr); err != nil {
+		return err
+	}
 	drafts := w.drafts(addr)
 	site, err := w.site(drafts)
 	if err != nil {
@@ -289,9 +423,9 @@ func (w *work) serve() error {
 	}
 	published, draftCount, incomplete := site.Counts()
 	for _, p := range site.Incomplete() {
-		log.Printf("no depth %-28s missing: %s", p.Slug, strings.Join(p.Missing, ", "))
+		w.warn("no depth %-28s missing: %s", p.Slug, strings.Join(p.Missing, ", "))
 	}
-	log.Printf("%d published, %d draft(s), %d without a depth",
+	w.say("%d published, %d draft(s), %d without a depth",
 		published, draftCount, incomplete)
 
 	// the socket is opened before anything is said, so the address that is
@@ -303,12 +437,41 @@ func (w *work) serve() error {
 	defer ln.Close()
 	url := siteURL(ln.Addr())
 	fmt.Fprintf(w.out, "the blog is on %s\n", url)
-	if w.cmd.was("open") {
+	if w.cmd.bool("open") {
 		if err := openInBrowser(url); err != nil {
-			log.Printf("open a browser: %v", err)
+			w.warn("open a browser: %v", err)
 		}
 	}
 	return site.ServeOn(ln)
+}
+
+// checkAddr says whether the address can be listened on.
+//
+// An address without a port in it is a mistake the writer can fix in one
+// step, so it is named, and the two forms that work are given. A port that
+// is not a number is the same mistake in the other half of the address.
+//
+// The check is made before the socket is opened, so the message comes
+// before anything else is said about the site.
+func checkAddr(addr string) error {
+	_, port, err := net.SplitHostPort(addr)
+	if err == nil {
+		if _, perr := strconv.Atoi(port); perr != nil {
+			return usagef("the port in %s is not a number: use :8080 or 127.0.0.1:8080", addr)
+		}
+		return nil
+	}
+	if isNumber(addr) {
+		return usagef("the address %s has no port in it: use :%s or 127.0.0.1:%s",
+			addr, addr, addr)
+	}
+	return usagef("the address %s has no port in it: use :8080 or 127.0.0.1:8080", addr)
+}
+
+// isNumber says whether a word is a number.
+func isNumber(word string) bool {
+	_, err := strconv.Atoi(word)
+	return err == nil
 }
 
 // drafts says whether the drafts are shown.
@@ -317,10 +480,10 @@ func (w *work) serve() error {
 // they are held back anywhere else, where anyone can. The --drafts and
 // --no-drafts flags say so either way.
 func (w *work) drafts(addr string) bool {
-	if w.cmd.was("drafts") {
+	if w.cmd.bool("drafts") {
 		return true
 	}
-	if w.cmd.was("no-drafts") {
+	if w.cmd.bool("no-drafts") {
 		return false
 	}
 	return loopback(addr)
@@ -395,18 +558,36 @@ func openInBrowser(url string) error {
 }
 
 // build writes the static site.
+//
+// The output folder and the writing folder are checked against each other
+// before anything is written or removed: the site and the writing are
+// different things, and a build must not put one inside the other.
 func (w *work) build() error {
 	set, err := w.settings()
 	if err != nil {
 		return err
 	}
 	out := w.outFolder(set)
-	drafts := w.cmd.was("drafts")
+	if _, flagged := w.cmd.text("out"); !flagged {
+		if err := checkNamedOut(out, set.dir); err != nil {
+			return err
+		}
+	}
+	posts, inside, err := w.postsFolder(set)
+	if err != nil {
+		return err
+	}
+	if !inside {
+		if err := checkBuildPaths(out, posts); err != nil {
+			return err
+		}
+	}
+	drafts := w.cmd.bool("drafts")
 	site, err := w.site(drafts)
 	if err != nil {
 		return err
 	}
-	if w.cmd.was("clean") {
+	if w.cmd.bool("clean") {
 		if err := blog.CleanBuild(out); err != nil {
 			return err
 		}
@@ -424,7 +605,7 @@ func (w *work) build() error {
 
 // bundle writes one file with the program and the posts inside it.
 func (w *work) bundle() error {
-	out, _ := w.cmd.value("out")
+	out, _ := w.cmd.text("out")
 	if out == "" {
 		return usagef("bundle: say where to write it: --out FILE")
 	}
@@ -445,12 +626,62 @@ func (w *work) bundle() error {
 		return err
 	}
 	extra := map[string][]byte{bundle.Root + "/" + settingsName: set.bytes}
+	// the picture on the tab travels inside the program as well
+	icon, iconName, err := w.bundleIcon(set)
+	if err != nil {
+		return err
+	}
+	if iconName != "" {
+		extra[bundle.Root+"/"+iconName] = icon
+		raw, err := blog.WithFavicon(set.bytes, iconName)
+		if err != nil {
+			return err
+		}
+		extra[bundle.Root+"/"+settingsName] = raw
+	}
 	n, err := bundle.WriteWith(exe, out, folder, extra)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(w.out, "%d file(s) from %s are inside %s\n", n, folder, out)
 	return nil
+}
+
+// bundleIcon gives the picture on the tab, and the name it has inside the
+// program.
+//
+// The settings name a picture on the disk of the writer, or one that is
+// inside the program when the settings are inside it. A bundle travels, so
+// the picture travels with it: it is put inside, and the settings that go
+// inside are changed to name the picture that is there.
+//
+// The picture is read from where it was named: the folder of the settings
+// file, the working folder, or the inside of the program.
+//
+// A picture that is not there is a mistake, and it is named.
+func (w *work) bundleIcon(set *settings) ([]byte, string, error) {
+	source, name := set.favicon(w.bundled)
+	if name == "" {
+		return nil, "", nil
+	}
+	if _, err := blog.FaviconName(name); err != nil {
+		return nil, "", err
+	}
+	if source == nil {
+		return nil, "", fmt.Errorf("the favicon %s is not there", name)
+	}
+	data, err := source.Read(name)
+	if err != nil {
+		return nil, "", fmt.Errorf("the favicon %s is not there: %w", name, err)
+	}
+	// the program reads the picture again where it is carried, and refuses a
+	// picture that is not the one its name promises: so the bundle refuses
+	// it first, and no program is made that would not run
+	inside, err := blog.CheckFavicon(name, data)
+	if err != nil {
+		return nil, "", err
+	}
+	return data, inside, nil
 }
 
 // bundleFolder gives the folder the posts are read from, for the bundle
@@ -507,7 +738,16 @@ func copyOut(files fs.FS, root, dir string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
-		return os.WriteFile(target, data, 0o644)
+		if err := os.WriteFile(target, data, 0o644); err != nil {
+			return err
+		}
+		// the time of the file goes with it: a post with no date of its own
+		// is dated by that time, and a bundle of a bundle must date it the
+		// same. A file carried without a time keeps the time of the copy.
+		if info, err := d.Info(); err == nil && !info.ModTime().IsZero() {
+			return os.Chtimes(target, info.ModTime(), info.ModTime())
+		}
+		return nil
 	})
 }
 
@@ -531,7 +771,7 @@ func (w *work) check() error {
 		return err
 	}
 	report := site.Check()
-	if w.cmd.was("json") {
+	if w.cmd.bool("json") {
 		enc := json.NewEncoder(w.out)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(report); err != nil {
@@ -543,7 +783,7 @@ func (w *work) check() error {
 	if report.Errors > 0 {
 		return errQuiet
 	}
-	if w.cmd.was("strict") && report.Warnings > 0 {
+	if w.cmd.bool("strict") && report.Warnings > 0 {
 		return errQuiet
 	}
 	return nil
@@ -554,9 +794,20 @@ func writeReport(w io.Writer, report blog.Report) {
 	fmt.Fprintf(w, "%d published post(s), %d draft(s), %d without a depth\n",
 		report.Published, report.Drafts, report.Incomplete)
 	for _, f := range report.Findings {
-		fmt.Fprintf(w, "%s: %s\n", f.Level, f.Message)
+		fmt.Fprintf(w, "%s: %s\n", f.Level, findingText(f))
 	}
 	fmt.Fprintf(w, "%d error(s), %d warning(s)\n", report.Errors, report.Warnings)
+}
+
+// findingText gives the message of a finding for the text report, with the
+// file it is about in front, so two files with the same words wrong are told
+// apart. A message that already begins with its file is left as it is. The
+// JSON message is not changed.
+func findingText(f blog.Finding) string {
+	if f.File == "" || strings.HasPrefix(f.Message, f.File+":") {
+		return f.Message
+	}
+	return f.File + ": " + f.Message
 }
 
 // init writes the settings file for a new site.
@@ -569,7 +820,7 @@ func (w *work) init() error {
 		return err
 	}
 	path := filepath.Join(dir, settingsName)
-	if _, err := os.Stat(path); err == nil && !w.cmd.was("force") {
+	if _, err := os.Stat(path); err == nil && !w.cmd.bool("force") {
 		return fmt.Errorf("%s is already there: give --force to write over it", path)
 	}
 	if err := os.WriteFile(path, []byte(starterSettings), 0o644); err != nil {
@@ -579,16 +830,13 @@ func (w *work) init() error {
 	if err := os.MkdirAll(posts, 0o755); err != nil {
 		return err
 	}
-	// a new site opens with one post in it, so the first page is not an empty
-	// one; a folder that holds writing already is left as it is
-	if hasMarkdown(posts) != nil {
-		first := filepath.Join(posts, "hello.md")
-		if err := os.WriteFile(first, []byte(starterPost), 0o644); err != nil {
+	sample := filepath.Join(posts, "hello.md")
+	if _, err := os.Stat(sample); err != nil {
+		if err := os.WriteFile(sample, []byte(starterPost), 0o644); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintf(w.out, "wrote %s and the %s folder\n", path, posts)
-	fmt.Fprintf(w.out, "now run: baumkuchen serve %s\n", dir)
+	fmt.Fprintf(w.out, "wrote %s, the %s folder and a first post in it\n", path, posts)
 	return nil
 }
 

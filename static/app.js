@@ -177,6 +177,9 @@
   var mark = function (i) {
     if (label && label.textContent !== names[i]) {
       label.textContent = names[i];
+      /* the name is not drawn on a phone: the slider carries it instead */
+      range.title = names[i];
+      range.setAttribute('aria-valuetext', names[i]);
       count.textContent = sizes[i];
       now.classList.remove('bump');
       void now.offsetWidth;
@@ -194,16 +197,10 @@
   var dock = null;
   var docked = false, want = false, pressed = false;
 
-  /* how far down the window the sticky chrome reaches: the header, and the
-     dock under it, which is held in reserve for the whole post so a link that
-     lands far down does not wait for the dock to come before it clears it */
+  /* how far down the window the sticky chrome reaches: the header alone. The
+     dock is a part of its one row, so the height is the same docked or not */
   var rim = function () { return header ? header.getBoundingClientRect().bottom : 0; };
-  var stick = function () {
-    var h = rim();
-    if (docked && dock) return dock.getBoundingClientRect().bottom;
-    return h + (dock ? dockHeight : 0);
-  };
-  var dockHeight = 0;
+  var stick = rim;
   var watching = null, watchedAt = -1;
   var watchHome = function () {
     if (typeof IntersectionObserver !== 'function' || !home) return;
@@ -222,7 +219,7 @@
   };
   var measure = function () {
     if (!header) return;
-    root.style.setProperty('--stick', Math.ceil(rim() + dockHeight) + 'px');
+    root.style.setProperty('--stick', Math.ceil(rim()) + 'px');
     watchHome();
   };
 
@@ -249,12 +246,8 @@
     dock = document.createElement('div');
     dock.className = 'dock';
     dock.id = 'dock';
-    header.appendChild(dock);
-    /* the height of the dock is the height of the slider in it: measured once,
-       with the slider in it, then it goes back to its place */
-    dock.appendChild(depth);
-    dockHeight = dock.getBoundingClientRect().height;
-    home.appendChild(depth);
+    /* between the wordmark and the theme button, as it is drawn */
+    header.insertBefore(dock, header.querySelector('.theme'));
     measure();
     document.addEventListener('pointerdown', function (e) {
       if (depth.contains(e.target)) pressed = true;
@@ -267,18 +260,10 @@
     document.addEventListener('pointerup', release);
     document.addEventListener('pointercancel', release);
     window.addEventListener('blur', release);
-    /* the fonts change the height of the header after the load */
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () {
-      dock.appendChild(depth); dockHeight = dock.getBoundingClientRect().height;
-      (docked ? dock : home).appendChild(depth);
-      measure();
-    });
-    window.addEventListener('resize', function () {
-      if (docked) return measure();
-      dock.appendChild(depth); dockHeight = dock.getBoundingClientRect().height;
-      home.appendChild(depth);
-      measure();
-    });
+    /* the header has one fixed height, but the fonts and the window still
+       move the place of the slider */
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+    window.addEventListener('resize', measure);
   }
 
   /* ---- words ---- */

@@ -146,36 +146,36 @@ header.site, footer.site {
   max-width: var(--measure); margin: 0 auto; padding: 1.6rem 1.4rem;
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
 }
-/* The header and the footer are one pattern: the column's width and edges,
-   the same space, and a rule on the side that faces the text. The header stays
-   in the flow at every width, so the wordmark stands on the left edge of the
-   text and the theme button on the right edge. */
+/* The header is one compact row: the wordmark on the left edge of the text, the
+   theme button on the right edge, and between them the room the slider takes
+   when it docks. The row has one fixed height on every page, docked or not, so
+   nothing moves when the slider comes or goes. The rule is on the side that
+   faces the text. */
 header.site {
-  padding-bottom: 1.2rem; border-bottom: 1px solid var(--rule); margin-bottom: 2.4rem;
+  --bar: 56px;
+  height: var(--bar); padding-top: 0; padding-bottom: 0;
+  border-bottom: 1px solid var(--rule); margin-bottom: 2.4rem;
   /* The header stays at the top of the window, with the column's width and
      edges. Its ground is solid so the text does not show through. It is above
      the text and below the lightbox (.lb, 100). */
   position: sticky; top: 0; z-index: 20; background: var(--paper);
   transition: background-color .4s var(--ease), border-color .2s;
 }
-/* The slider comes into the header here. The dock hangs from the lower edge of
-   the header and is not part of its height, so the wordmark and the button
-   stand still and the text does not move when the slider comes or goes. The
-   script makes it, and only on a post that has a slider. */
-.dock {
-  position: absolute; top: 100%; left: 0; right: 0;
-  background: var(--paper); border-bottom: 1px solid var(--rule);
-  padding: .55rem 1.4rem;
-  animation: dock-in .22s var(--ease);
-}
+/* The slider comes into the header here, between the wordmark and the button.
+   The dock is a part of the row, not under it, so the header keeps its height.
+   The script makes it, and only on a post that has a slider. */
+.dock { flex: 1; min-width: 0; display: flex; align-items: center; animation: dock-in .22s var(--ease); }
 .dock:empty { display: none; }
-@keyframes dock-in { from { opacity: 0; transform: translateY(-.4rem); } to { opacity: 1; transform: none; } }
-/* the rule moves to the foot of the dock while it is there */
-html.docked header.site { border-bottom-color: transparent; }
-.dock .depth { margin: 0; display: flex; align-items: center; gap: .6rem; }
+@keyframes dock-in { from { opacity: 0; } to { opacity: 1; } }
+/* with no dock the button still stands at the right edge */
+.theme { margin-left: auto; flex: none; }
+.wordmark { flex: none; }
+.dock .depth { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: .8rem; }
 .dock .depth-row { flex: 1; min-width: 0; }
-.dock .now { margin: 0; text-align: right; white-space: nowrap; }
-.dock .now .wc { margin-left: .5rem; }
+.dock .track { min-width: 120px; }
+.dock .now { margin: 0; text-align: right; white-space: nowrap; flex: none; }
+/* the count and the time do not fit in the row */
+.dock .now .wc { display: none; }
 footer.site {
   padding-top: 2rem; padding-bottom: 3rem; border-top: 1px solid var(--rule);
   justify-content: center;
@@ -541,12 +541,19 @@ html:not(.js) .level { position: static; opacity: 1; visibility: visible; }
 /* ---------- small screens ---------- */
 /* a thumb needs something to aim at, and display type needs fewer words */
 @media (max-width: 620px) {
-  /* in the header there is no room for the count and the time */
-  .dock { padding: .35rem 1.4rem; }
-  .dock .now .wc { display: none; }
+  /* the header row is a little taller for a thumb */
+  header.site { --bar: 64px; gap: .6rem; }
+  /* no room for the name of the depth: it stays for a screen reader and as the
+     title of the slider */
+  .dock .now { display: none; }
+  .wordmark { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  /* the theme button gives up its word first, and keeps its size */
+  .theme { min-width: 2.75rem; justify-content: center; padding: .5rem; }
+  .theme .theme-name { display: none; }
+  .dock .step { min-width: 2.75rem; min-height: 2.75rem; }
   /* the same trick on a phone, where the visible strip is already taller */
   .range { height: 4.2rem; margin-block: -0.8rem; }
-  .theme { padding: .5rem .95rem; min-height: 2.75rem; }
+  .theme { min-height: 2.75rem; }
   .level.is-active[data-k="sentence"] p { font-size: 1.11em; }
   .level p img + em { max-width: none; }
   /* too narrow to set text beside a picture */
@@ -555,6 +562,12 @@ html:not(.js) .level { position: static; opacity: 1; visibility: visible; }
   .level p:has(> img[src$="#center"]) {
     float: none; width: 100%; max-width: 100%; margin-left: 0; margin-right: 0;
   }
+}
+
+/* a narrow phone gives up the step buttons too, so the track keeps its length;
+   the slider, the arrow keys and a touch on the track still move it */
+@media (max-width: 480px) {
+  .dock .step { display: none; }
 }
 
 /* ---------- the lightbox ---------- */

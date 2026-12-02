@@ -28,7 +28,7 @@ const hdr = (page) => page.evaluate(() => {
   return { top: r.top, left: r.left, width: r.width, bottom: r.bottom, bg: c.backgroundColor, z: +c.zIndex, pos: c.position };
 });
 // the alpha of a computed colour: rgb(...), rgba(...) or color(srgb r g b / a)
-const alphaOf = (c) => { const m = /\/\s*([\d.]+%?)\s*\)$|,\s*([\d.]+)\)$/.exec(c); if (!m) return 1; const v = m[1] || m[2]; return v.endsWith('%') ? parseFloat(v) / 100 : parseFloat(v); };
+const alphaOf = (c) => { const m = /\/\s*([\d.]+%?)\s*\)$/.exec(c) || /^rgba\(.*,\s*([\d.]+)\)$/.exec(c); if (!m) return 1; const v = m[1]; return v.endsWith('%') ? parseFloat(v) / 100 : parseFloat(v); };
 const settle = (page, ms = 900) => page.waitForTimeout(ms);
 const scrollTo = async (page, y) => { await page.evaluate((y) => window.scrollTo(0, y), y); await settle(page, 350); };
 

@@ -117,6 +117,11 @@ func New(cfg Config) (*Site, error) {
 	if cfg.Info == nil {
 		cfg.Info = log.New(io.Discard, "", 0)
 	}
+	// The default is applied here, once, so every page reads one value.
+	description := cfg.Description
+	if description == "" {
+		description = DefaultDescription
+	}
 	if cfg.Warn == nil {
 		cfg.Warn = log.New(io.Discard, "", 0)
 	}
@@ -155,7 +160,7 @@ func New(cfg Config) (*Site, error) {
 		base:            cleanBase(cfg.Base),
 		title:           cfg.Title,
 		heading:         cfg.Heading,
-		description:     cfg.Description,
+		description:     description,
 		favicon:         icon,
 		liveReload:      cfg.LiveReload,
 		devFiles:        cfg.DevFiles,
@@ -387,9 +392,6 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 	data.Site = s.title
 	data.Heading = s.heading
 	data.Description = s.description
-	if data.Description == "" {
-		data.Description = DefaultDescription
-	}
 	if data.Post != nil {
 		if d := data.Post.Description(); d != "" {
 			data.Description = d

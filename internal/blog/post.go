@@ -152,35 +152,65 @@ func (p *Post) DateText() string {
 	return p.Date.Format("2 Jan 2006")
 }
 
-var tagRe = regexp.MustCompile(`<[^>]*>`)
+var (
+	// footnoteRefRe matches the raised number a footnote reference leaves in
+	// the text, and footnoteListRe the list of notes at the foot of a depth.
+	footnoteRefRe  = regexp.MustCompile(`(?s)<sup[^>]*id="fnref[^"]*"[^>]*>.*?</sup>`)
+	footnoteListRe = regexp.MustCompile(`(?s)<div[^>]*class="footnotes"[^>]*>.*</div>`)
+	// blockTagRe matches the tags that separate one run of text from the next.
+	blockTagRe = regexp.MustCompile(`(?i)</?(p|div|li|ul|ol|br|hr|h[1-6]|blockquote|pre|table|tr|td|th)\b[^>]*>`)
+	tagRe      = regexp.MustCompile(`<[^>]*>`)
+)
 
-// sentenceEnd finds the end of the first sentence: a stop, then a space.
+// minSentence is the length under which a first "sentence" is too short to be
+// one: "Dr." is a title, not a sentence, so the text runs on to the next stop.
+const minSentence = 20
+
+// sentenceEnd finds a possible end of a sentence: a stop, then a space.
 var sentenceEnd = regexp.MustCompile(`[.!?]["')\]]*(\s|$)`)
+
+// plainText turns the HTML of a depth into one line of plain text. Footnote
+// references and notes are dropped first; a block tag becomes a space, but an
+// inline tag leaves nothing, so "<b>twice</b>." stays "twice.".
+func plainText(h template.HTML) string {
+	s := footnoteRefRe.ReplaceAllString(string(withoutPictures(h)), "")
+	s = footnoteListRe.ReplaceAllString(s, "")
+	s = blockTagRe.ReplaceAllString(s, " ")
+	s = html.UnescapeString(tagRe.ReplaceAllString(s, ""))
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// firstSentence cuts text after its first sentence. A sentence shorter than
+// minSentence characters, not counting its stop, runs on to the next one.
+func firstSentence(s string) string {
+	from := 0
+	for _, loc := range sentenceEnd.FindAllStringSubmatchIndex(s, -1) {
+		end := loc[2]
+		if len([]rune(strings.TrimRight(s[:end], " .!?\"')]"))) < minSentence {
+			continue
+		}
+		return strings.TrimSpace(s[from:end])
+	}
+	return strings.TrimSpace(s)
+}
 
 // Description gives the text for the description meta tag of the post's page:
 // its Sentence depth as plain text, or the first sentence of its shortest
 // depth. A post with no text gives "".
 func (p *Post) Description() string {
-	plain := func(h template.HTML) string {
-		s := html.UnescapeString(tagRe.ReplaceAllString(string(withoutPictures(h)), " "))
-		return strings.Join(strings.Fields(s), " ")
-	}
 	for _, l := range p.Levels {
 		if l.Key == "sentence" {
-			if s := plain(l.HTML); s != "" {
+			if s := plainText(l.HTML); s != "" {
 				return s
 			}
 		}
 	}
 	for _, l := range p.Levels {
-		s := plain(firstBlock(withoutPictures(l.HTML)))
+		s := plainText(firstBlock(withoutPictures(l.HTML)))
 		if s == "" {
 			continue
 		}
-		if loc := sentenceEnd.FindStringSubmatchIndex(s); loc != nil {
-			s = s[:loc[2]]
-		}
-		return strings.TrimSpace(s)
+		return firstSentence(s)
 	}
 	return ""
 }

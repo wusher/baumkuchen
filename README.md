@@ -14,7 +14,7 @@ the writer keeps it. The program is told where it is.
 **See it run:** the test blog is live at
 <https://wusher.github.io/baumkuchen/>.
 
-![A post at its Paragraph depth, with the depth slider](docs/screenshot.png)
+![A post at its Long depth, with the depth slider](docs/screenshot.png)
 
 The header stays at the top of the window. Past the slider on the page, the
 slider comes into the header, so the depth can change at any point of a long

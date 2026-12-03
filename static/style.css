@@ -312,9 +312,12 @@ footer.site p { margin: 0; color: var(--muted); font: 400 .9rem/1.5 var(--sans);
 .card .lead a:hover { color: var(--accent); }
 /* the sentence depth stands under the title: the shortest version of the
    post is its own preview. It is held to three lines, so the feed stays a
-   feed and the post keeps the rest. */
+   feed and the post keeps the rest. It has no margin of its own: the room
+   between the title and the first line comes from the two line heights (the
+   title's 1.16 and the sentence's 1.6), which puts the title's last baseline
+   one sentence line above the first line. */
 .card .lead {
-  margin: .45rem 0 0; color: var(--muted);
+  margin: 0; color: var(--muted);
   font-size: 1rem; line-height: 1.6;
   display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 3; overflow: hidden;
@@ -325,7 +328,7 @@ footer.site p { margin: 0; color: var(--muted); font: 400 .9rem/1.5 var(--sans);
   transition: color .25s var(--ease);
 }
 .card:hover h2 { color: var(--accent); }
-.card .lead, .card .empty { margin: 0; color: var(--muted); }
+.card .empty { margin: 0; color: var(--muted); }
 /* a lead that is a quotation keeps the card flat: no rule, no extra space */
 .card .lead blockquote { margin: 0; padding: 0; border: 0; font-style: italic; }
 /* a lead that was centred on its page lines up with the other cards here */

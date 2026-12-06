@@ -325,19 +325,32 @@ footer.site p { margin: 0; color: var(--muted); font: 400 .9rem/1.5 var(--sans);
 .card .lead a:hover { color: var(--accent); }
 /* the sentence depth stands under the title: the shortest version of the
    post is its own preview. It is held to three lines, so the feed stays a
-   feed and the post keeps the rest. It has no margin of its own: the room
-   between the title and the first line comes from the two line heights (the
-   title's 1.16 and the sentence's 1.6), which puts the title's last baseline
-   one sentence line above the first line. */
+   feed and the post keeps the rest.
+   The room between them is one margin, worked out from the two type settings
+   (the --card-* values), so a new size or line height for either one keeps the
+   rhythm: the title's last baseline sits one sentence line above the first
+   line of the sentence. A line box puts the baseline (ascent + half-leading)
+   from its top, so the gap from the title's baseline to the sentence's first
+   baseline is
+     title-size*(title-lh + tf)/2 + margin + lead-size*(lead-lh - lf)/2
+   and it is set equal to the sentence's line, lead-size*lead-lh. That gives
+     margin = (lead-size*(lead-lh + lf) - title-size*(title-lh + tf)) / 2
+   tf and lf are each font's descent minus ascent, in em (--card-*-fm; Jost -0.695,
+   Literata -0.869); change them with the font. */
+.card {
+  --card-title-size: 1.6rem; --card-title-lh: 1.16; --card-title-fm: -0.695;
+  --card-lead-size: 1rem; --card-lead-lh: 1.6; --card-lead-fm: -0.869;
+}
 .card .lead {
-  margin: 0; color: var(--muted);
-  font-size: 1rem; line-height: 1.6;
+  margin: calc((var(--card-lead-size) * (var(--card-lead-lh) + var(--card-lead-fm)) - var(--card-title-size) * (var(--card-title-lh) + var(--card-title-fm))) / 2) 0 0;
+  color: var(--muted);
+  font-size: var(--card-lead-size); line-height: var(--card-lead-lh);
   display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 3; overflow: hidden;
 }
 .card .lead p { margin: 0; }
 .card h2 {
-  font-size: 1.6rem; margin: 0;
+  font-size: var(--card-title-size); line-height: var(--card-title-lh); margin: 0;
   transition: color .25s var(--ease);
 }
 .card:hover h2 { color: var(--accent); }

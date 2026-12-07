@@ -39,11 +39,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -99,5 +96,15 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: public
+
+  # the artifact is uploaded by the build job; the deploy runs in its own job
+  # so that it finds the artifact once the upload has finished
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5

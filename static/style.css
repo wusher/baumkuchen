@@ -365,6 +365,12 @@ footer.site p { margin: 0; color: var(--muted); font: 400 .9rem/1.5 var(--sans);
   color: var(--muted); font: 400 .9rem/1.4 var(--sans); letter-spacing: .03em;
 }
 .tag { letter-spacing: .06em; color: var(--accent); }
+/* the tag is a link to the page of that tag: it keeps the accent and the
+   spacing of the plain word, and is underlined only under the pointer or the
+   keyboard. On a card it sits above the title link that stretches over it. */
+a.tag, .card a.tag { color: var(--accent); text-decoration: none; }
+.card a.tag { position: relative; z-index: 1; }
+a.tag:hover, a.tag:focus-visible { color: var(--accent); text-decoration: underline; }
 /* a draft is on the index and on its own page while the server runs, but it
    never reaches the built site, so it says what it is */
 .draft {

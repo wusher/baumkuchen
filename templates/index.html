@@ -6,7 +6,7 @@
     <p class="meta">
       {{if .Draft}}<span class="draft">draft</span>{{end}}
       {{if not .Pinned}}
-      {{if .Tag}}<span class="tag">{{.Tag}}</span>{{end}}
+      {{if .Tag}}<a class="tag" href="{{tagPath .Tag}}">{{.Tag}}</a>{{end}}
       {{if .DateText}}<span>{{.DateText}}</span>{{end}}
       <span>{{len .Levels}} depth{{if ne (len .Levels) 1}}s{{end}} · {{.WordRange}} words</span>
       {{end}}

@@ -155,7 +155,7 @@ func TestExportSkipsUnsafeTags(t *testing.T) {
 		if len(ents) != 1 {
 			t.Errorf("%q: tag folder holds %d entries", tag, len(ents))
 		}
-		if code, _ := tagGet(s, TagPath(tag)); code != 404 && code != 301 { // the mux redirects a dot segment
+		if code, _ := tagGet(s, TagPath(tag)); code != 404 && code != 301 && code != 307 && code != 308 { // the mux redirects a dot segment (301 before Go 1.22, 307 since)
 			t.Errorf("%q: server status %d, want 404 or a redirect", tag, code)
 		}
 	}

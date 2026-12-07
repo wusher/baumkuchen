@@ -210,6 +210,8 @@ type pageData struct {
 	// Site is the name of the whole site, for the tab and the wordmark.
 	Site    string
 	Heading string
+	// TagName is the tag a tag page lists. It stands in for Heading.
+	TagName string
 	// Description is the text of the description meta tag.
 	Description string
 	Favicon     string
@@ -225,6 +227,21 @@ func PostPath(slug string) string {
 	return "/post/" + url.PathEscape(slug)
 }
 
+// TagPath gives the address of a tag page: /tag/ and then the tag as ONE path
+// segment, escaped the way PostPath escapes a slug, so a tag with a space, a
+// slash or a letter outside ASCII still reads as the whole tag.
+func TagPath(tag string) string {
+	return "/tag/" + url.PathEscape(tag)
+}
+
+// withTag marks a page as the page of one tag. The server and the export
+// both use it, so the heading and the title come out the same in both.
+func (d pageData) withTag(tag string) pageData {
+	d.TagName = tag
+	d.Title = tag
+	return d
+}
+
 // buildPages joins each page to the layout in its own template set,
 // because every page file gives its content the same name.
 func buildPages(files fs.FS) (map[string]*template.Template, error) {
@@ -232,6 +249,7 @@ func buildPages(files fs.FS) (map[string]*template.Template, error) {
 		"join":     strings.Join,
 		"dec":      func(n int) int { return n - 1 },
 		"postPath": PostPath,
+		"tagPath":  TagPath,
 	}
 	pages := map[string]*template.Template{}
 	for _, name := range []string{"index.html", "post.html", "404.html"} {
@@ -259,6 +277,7 @@ func (s *Site) routes() http.Handler {
 		mux.HandleFunc("/__baumkuchen_reload", s.handleLiveReload)
 	}
 	mux.HandleFunc("/post/", s.handlePost)
+	mux.HandleFunc("/tag/", s.handleTag)
 	mux.HandleFunc("/", s.handleIndex)
 	return mux
 }
@@ -518,6 +537,36 @@ func (s *Site) handleIndex(w http.ResponseWriter, r *http.Request) {
 		Pinned: pinned,
 		Posts:  rest,
 	})
+}
+
+// taggedPosts gives the pages and the posts that carry exactly this tag. The
+// match keeps case; drafts follow the same rule as the index.
+func (s *Site) taggedPosts(tag string) (pinned, rest []*Post) {
+	var match []*Post
+	for _, p := range s.visible() {
+		if p.Tag == tag {
+			match = append(match, p)
+		}
+	}
+	return splitPinned(match)
+}
+
+func (s *Site) handleTag(w http.ResponseWriter, r *http.Request) {
+	tag := strings.TrimPrefix(r.URL.Path, "/tag/")
+	if tag == "" {
+		s.notFound(w)
+		return
+	}
+	s.reload()
+	pinned, rest := s.taggedPosts(tag)
+	if len(pinned)+len(rest) == 0 {
+		s.notFound(w)
+		return
+	}
+	s.render(w, http.StatusOK, "index.html", pageData{
+		Pinned: pinned,
+		Posts:  rest,
+	}.withTag(tag))
 }
 
 func (s *Site) handlePost(w http.ResponseWriter, r *http.Request) {

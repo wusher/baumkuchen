@@ -20,6 +20,15 @@ import (
 // already there is written over. Removing an old build stays a separate,
 // deliberate step, with one exception: a public build removes the page of a
 // post that is a draft now, because that page would still be served.
+//
+// A tag page is written to dir/tag/<tag>/index.html for each distinct,
+// non-empty tag of the exported posts, with the posts and order the server
+// gives. A tag with a slash or backslash, or "." or "..", is skipped with a
+// warning, and the server answers 404 for it. Stale tag pages: a public build
+// removes the page of a tag that only drafts carry now (the manifest names it,
+// as for a draft's post page; one it does not name refuses the build). The page
+// of a tag no post carries at all is left, as the page of a deleted post is;
+// a clean removes it.
 // ExportWith writes the whole site into dir as plain files, with the drafts
 // in it when drafts is true.
 //
@@ -86,6 +95,22 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		path := filepath.Join(dir, "post", p.Slug, "index.html")
 		if err := write(path, "post.html", pageData{Title: p.Title, Post: p, Color: p.Color}); err != nil {
 			return n, fmt.Errorf("%s: %w", p.Slug, err)
+		}
+	}
+
+	// one page for each distinct tag the exported posts carry, with the
+	// content the server gives at /tag/<tag>
+	for _, tag := range s.exportTags(posts) {
+		var match []*Post
+		for _, p := range posts {
+			if p.Tag == tag {
+				match = append(match, p)
+			}
+		}
+		tp, tr := splitPinned(match)
+		path := filepath.Join(dir, "tag", tag, "index.html")
+		if err := write(path, "index.html", pageData{Pinned: tp, Posts: tr}.withTag(tag)); err != nil {
+			return n, fmt.Errorf("tag %s: %w", tag, err)
 		}
 	}
 
@@ -172,6 +197,34 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 	return n, nil
 }
 
+// safeTag says whether a tag can be one folder under tag/. A tag with a slash
+// or a backslash, or a tag that is "." or "..", would put the page outside
+// that folder or on another tag's page, so it has no page: the export skips it
+// with a warning, and the server answers 404 for it, so both agree.
+func safeTag(tag string) bool {
+	return tag != "" && tag != "." && tag != ".." &&
+		!strings.ContainsAny(tag, "/\\\x00")
+}
+
+// exportTags gives the distinct tags, in the order first met, that have a page.
+// An empty tag has none, and an unsafe tag is skipped with a warning.
+func (s *Site) exportTags(posts []*Post) []string {
+	seen := map[string]bool{}
+	var tags []string
+	for _, p := range posts {
+		if p.Tag == "" || seen[p.Tag] {
+			continue
+		}
+		seen[p.Tag] = true
+		if !safeTag(p.Tag) {
+			s.warnf("tag %q has no page: it is not one safe folder name (%s)", p.Tag, p.File)
+			continue
+		}
+		tags = append(tags, p.Tag)
+	}
+	return tags
+}
+
 // removeStaleDraftPages keeps a public build from leaving a draft's page
 // behind.
 //
@@ -192,6 +245,22 @@ func (s *Site) removeStaleDraftPages(dir string) error {
 			continue
 		}
 		rel := "post/" + p.Slug + "/index.html"
+		if _, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel))); err == nil {
+			stale = append(stale, rel)
+		}
+	}
+	// a tag that only drafts carry has a page the same way, and the page lists
+	// the drafts
+	publishedTag := map[string]bool{}
+	for _, p := range s.store.Published() {
+		publishedTag[p.Tag] = true
+	}
+	for _, p := range s.store.Drafts() {
+		if p.Tag == "" || publishedTag[p.Tag] || !safeTag(p.Tag) {
+			continue
+		}
+		publishedTag[p.Tag] = true // once only
+		rel := "tag/" + p.Tag + "/index.html"
 		if _, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel))); err == nil {
 			stale = append(stale, rel)
 		}

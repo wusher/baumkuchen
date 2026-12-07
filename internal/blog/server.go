@@ -553,7 +553,7 @@ func (s *Site) taggedPosts(tag string) (pinned, rest []*Post) {
 
 func (s *Site) handleTag(w http.ResponseWriter, r *http.Request) {
 	tag := strings.TrimPrefix(r.URL.Path, "/tag/")
-	if tag == "" {
+	if !safeTag(tag) {
 		s.notFound(w)
 		return
 	}

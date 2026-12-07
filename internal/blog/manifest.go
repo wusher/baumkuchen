@@ -148,7 +148,7 @@ func isBuildFile(name string) bool {
 	switch parts[0] {
 	case "static", "media":
 		return len(parts) > 1
-	case "post":
+	case "post", "tag":
 		return len(parts) == 3 && parts[2] == "index.html" && parts[1] != ""
 	}
 	if len(parts) != 1 {

@@ -3,6 +3,9 @@ package blog
 import (
 	"bytes"
 	"log"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,8 +158,50 @@ func TestExportSkipsUnsafeTags(t *testing.T) {
 		if len(ents) != 1 {
 			t.Errorf("%q: tag folder holds %d entries", tag, len(ents))
 		}
-		if code, _ := tagGet(s, TagPath(tag)); code != 404 && code != 301 && code != 307 && code != 308 { // the mux redirects a dot segment (301 before Go 1.22, 307 since)
-			t.Errorf("%q: server status %d, want 404 or a redirect", tag, code)
+		assertUnsafeTagNotServed(t, s, tag)
+	}
+}
+
+// assertUnsafeTagNotServed: a non-dot unsafe tag must be a strict 404. A dot
+// segment tag ("." / "..") is cleaned by the mux into a redirect (301 before
+// Go 1.22, 307 since); that redirect must be to a normalized path, and following
+// it must never serve a tag page (no 200).
+func assertUnsafeTagNotServed(t *testing.T, s *Site, tag string) {
+	t.Helper()
+	path := TagPath(tag)
+	code, _ := tagGet(s, path)
+	if tag != "." && tag != ".." {
+		if code != http.StatusNotFound {
+			t.Errorf("%q: server status %d, want strict 404", tag, code)
 		}
+		return
+	}
+	switch code {
+	case 301, 307, 308:
+	default:
+		t.Fatalf("%q: server status %d, want a redirect", tag, code)
+	}
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	t.Logf("%q: status %d Location %q", tag, code, rec.Header().Get("Location"))
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil || loc.Path == "" {
+		t.Fatalf("%q: bad Location %q", tag, rec.Header().Get("Location"))
+	}
+	if loc.Path != "/" && loc.Path != "/tag/" {
+		t.Errorf("%q: Location %q is not the normalized /tag/ or /", tag, loc.Path)
+	}
+	for _, seg := range strings.Split(loc.Path, "/") {
+		if seg == "." || seg == ".." {
+			t.Errorf("%q: Location %q still has a dot segment", tag, loc.Path)
+		}
+	}
+	// follow the redirect: it must not serve a tag page for an unsafe tag
+	fcode, fbody := tagGet(s, loc.RequestURI())
+	if loc.Path == "/tag/" && fcode == 200 && strings.Contains(fbody, "Unsafe") {
+		t.Errorf("%q: followed redirect served the unsafe post", tag)
+	}
+	if loc.Path == "/tag/" && fcode != 404 {
+		t.Errorf("%q: followed /tag/ status %d, want 404", tag, fcode)
 	}
 }

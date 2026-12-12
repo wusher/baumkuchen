@@ -20,6 +20,30 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
 
 // baselines are read with a zero-size inline-block: its bottom edge sits on the baseline
 const measure = () => {
+  // Tops of the lines of the text in p, one per line. Only text-node rects count (the padded box of an
+  // inline <code> sits above its line and would read as a line of its own); a rect joins the current line
+  // when its vertical centre falls inside that line's span. A line's top comes from text in p's own font
+  // when it has any, so a code face's metrics do not shift it.
+  const summaryLines = (p) => {
+    const rects = [];
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.nodeValue.trim()) continue;
+      const own = n.parentElement === p;
+      const r = document.createRange(); r.selectNodeContents(n);
+      for (const q of r.getClientRects()) if (q.height > 0) rects.push({ top: q.top, bottom: q.bottom, own });
+    }
+    rects.sort((x, y) => x.top - y.top);
+    const lines = [];
+    for (const q of rects) {
+      const mid = (q.top + q.bottom) / 2, last = lines[lines.length - 1];
+      if (last && mid < last.bottom && mid > last.top) {
+        last.bottom = Math.max(last.bottom, q.bottom);
+        if (q.own) last.ownTop = Math.min(last.ownTop ?? Infinity, q.top);
+      } else lines.push({ top: q.top, bottom: q.bottom, ownTop: q.own ? q.top : undefined });
+    }
+    return lines.map((l) => Math.round((l.ownTop ?? l.top) * 100) / 100);
+  };
   const feed = document.querySelector('.feed:not(.pinned)');
   const src = feed.querySelector('.card .lead') ? feed.querySelector('.card .lead').closest('.card') : null;
   if (src) {
@@ -31,9 +55,27 @@ const measure = () => {
       p.textContent = words + words;
       feed.appendChild(c);
     }
+    // probes with inline code: the padded <code> rects must not read as extra lines.
+    // A one-line centred summary with three code elements has no line pitch (skipped, and counted);
+    // the same code in a long summary still measures its true pitch.
+    const codeP = (text) => text.split(/(`[^`]+`)/).map((x) => x[0] === '`' ? '<code style="padding:.35em .5em">' + x.slice(1, -1) + '</code>' : x).join('');
+    const probes = [
+      ['A short title', 'Three vim: `nu`, `rnu`, `list`', true],
+      ['A long title that cannot fit on one line, so it takes a second line at every width the page is shown at', 'Three vim: `nu`, `rnu`, `list`', true],
+      ['A short title', words + 'Use `set nu`, `set rnu` and `set list` ' + words, false],
+    ];
+    for (const [title, text, one] of probes) {
+      const c = src.cloneNode(true);
+      c.querySelector('h2 a').textContent = title;
+      const p = c.querySelector('.lead p') || c.querySelector('.lead');
+      p.innerHTML = codeP(text);
+      if (one) p.style.textAlign = 'center';
+      c.dataset.probe = one ? 'one-line-code' : 'multi-line-code';
+      feed.appendChild(c);
+    }
   }
   const probe = () => { const s = document.createElement('span'); s.style.cssText = 'display:inline-block;width:0;height:0'; return s; };
-  const out = { one: [], two: [] };
+  const out = { one: [], two: [], skipped: [], badProbe: false, multi: 0 };
   for (const card of document.querySelectorAll('.feed:not(.pinned) .card')) {
     const a = card.querySelector('h2 a'), lead = card.querySelector('.lead');
     if (!a || !lead) continue;
@@ -44,12 +86,16 @@ const measure = () => {
     const p = lead.querySelector('p') || lead;
     const p1 = probe(); p.insertBefore(p1, p.firstChild);
     const s1 = p1.getBoundingClientRect().bottom; p1.remove();
-    // the second summary line: the first rect of the text whose top is below the first line's
-    const range = document.createRange(); range.selectNodeContents(p);
-    const tops = [...new Set([...range.getClientRects()].map((r) => Math.round(r.top * 100) / 100))].sort((x, y) => x - y);
-    if (tops.length < 2) continue;
-    const pitch = tops[1] - tops[0]; // same font and line box, so the pitch is the baseline pitch
+    // the second summary line: the text's own line boxes, not the padded box of an inline <code>
+    const lines = summaryLines(p);
+    if (lines.length < 2) { // a one-line summary has no line pitch to compare
+      if (card.dataset.probe) out.skipped.push(card.dataset.probe);
+      continue;
+    }
+    if (card.dataset.probe === 'one-line-code') out.badProbe = true; // a one-line probe measured as several lines
+    const pitch = lines[1] - lines[0]; // same font and line box, so the pitch is the baseline pitch
     const row = { title: a.textContent.trim().slice(0, 30), titleLines, titleToS1: s1 - tBase, s1ToS2: pitch };
+    if (card.dataset.probe === 'multi-line-code') out.multi++;
     (titleLines >= 2 ? out.two : out.one).push(row);
   }
   return out;
@@ -72,6 +118,8 @@ for (const w of [390, 1280]) {
     if (set.css) await page.addStyleTag({ content: set.css });
     const m = await page.evaluate(measure);
     const tag = set.name + ' ' + w + 'px ' + theme;
+    check(!m.badProbe && m.skipped.length === 2, tag + ': a one-line summary with three code elements is one line (skipped, ' + m.skipped.length + '/2)');
+    check(m.multi === 1, tag + ': a multi-line summary with code elements still measures its line pitch');
     for (const k of ['one', 'two']) {
       check(m[k].length > 0, tag + ': ' + (k === 'one' ? 'a one-line' : 'a two-line') + ' title is on the page');
       for (const r of m[k]) {

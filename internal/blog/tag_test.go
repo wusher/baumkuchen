@@ -179,3 +179,37 @@ func TestTagPage_TrailingSlashUnsafeStill404(t *testing.T) {
 		t.Errorf("/tag: %v %v", resp, err)
 	}
 }
+
+func TestTagPage_DotSegmentsAre404(t *testing.T) {
+	site := tagSite(t)
+	paths := []string{
+		"/tag/..", "/tag/%2e%2e", "/tag/%2e%2e/", "/tag/%2E%2E", "/tag/../",
+		"/tag/%2e/", "/tag/%2e", "/tag/./", "/post/%2e%2e", "/post/..", "/post/%2e%2e/",
+	}
+	for _, path := range paths {
+		if code, _ := tagGet(site, path); code != http.StatusNotFound {
+			t.Errorf("handler %s: status %d, want 404", path, code)
+		}
+	}
+	// Through a real server with redirects off: a direct 404, no redirect to /.
+	srv := httptest.NewServer(site.routes())
+	defer srv.Close()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	for _, path := range paths {
+		resp, err := client.Get(srv.URL + path)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound || resp.Header.Get("Location") != "" {
+			t.Errorf("server %s: status %d location %q, want direct 404", path, resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+	for _, path := range []string{"/tag/earth", "/tag/earth/", "/tag/my%20tag"} {
+		if code, _ := tagGet(site, path); code != http.StatusOK {
+			t.Errorf("%s: status %d, want 200", path, code)
+		}
+	}
+}

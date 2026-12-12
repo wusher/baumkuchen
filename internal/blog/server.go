@@ -285,14 +285,32 @@ func (s *Site) routes() http.Handler {
 // rejectMalformedTag answers a /tag/ path with an empty segment ("/tag//",
 // "/tag/a//") with a 404 itself. The mux would otherwise clean the path
 // and redirect first, so the reader would see a 307 before the 404.
+// A /tag/ or /post/ path with a "." or ".." segment ("/tag/%2e%2e") gets the
+// same 404: the mux would clean it to "/" and show the index under a
+// address that is not the index.
 func (s *Site) rejectMalformedTag(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/tag/") && strings.Contains(r.URL.Path, "//") {
+		path := r.URL.Path
+		if strings.HasPrefix(path, "/tag/") && strings.Contains(path, "//") {
+			s.notFound(w)
+			return
+		}
+		if (strings.HasPrefix(path, "/tag/") || strings.HasPrefix(path, "/post/")) && hasDotSegment(path) {
 			s.notFound(w)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// hasDotSegment reports whether a path has a "." or ".." segment.
+func hasDotSegment(path string) bool {
+	for _, seg := range strings.Split(path, "/") {
+		if seg == "." || seg == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 // Listen opens the socket and gives the listener back.

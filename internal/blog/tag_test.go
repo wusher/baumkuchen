@@ -128,3 +128,45 @@ func TestTagPath_IsInTheFuncMap(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTagPage_TrailingSlashParity(t *testing.T) {
+	site := tagSite(t)
+	for _, tag := range []string{"earth", "sky", "my%20tag", "caf%C3%A9%20%E2%98%95"} {
+		wantCode, want := tagGet(site, "/tag/"+tag)
+		if wantCode != http.StatusOK {
+			t.Fatalf("%s: base status %d", tag, wantCode)
+		}
+		code, body := tagGet(site, "/tag/"+tag+"/")
+		if code != wantCode || body != want {
+			t.Errorf("%s/: status %d, same page = %v", tag, code, body == want)
+		}
+	}
+	if code, _ := tagGet(site, "/tag/nope/"); code != http.StatusNotFound {
+		t.Errorf("unknown tag with slash: %d", code)
+	}
+}
+
+func TestTagPage_TrailingSlashUnsafeStill404(t *testing.T) {
+	site := tagSite(t)
+	// Strict 404: an interior slash is never a tag.
+	for _, path := range []string{"/tag/a/b", "/tag/a/b/", "/tag/", "/tag/a%2Fb/", "/tag/a%2Fb"} {
+		if code, _ := tagGet(site, path); code != http.StatusNotFound {
+			t.Errorf("%s: status %d, want 404", path, code)
+		}
+	}
+	// A doubled slash is cleaned by the mux into a redirect; it never serves
+	// a page itself, and what it redirects to must still be a 404 here.
+	for _, path := range []string{"/tag/a//", "/tag//"} {
+		rec := httptest.NewRecorder()
+		site.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		switch rec.Code {
+		case http.StatusNotFound:
+		case 301, 307, 308:
+			if code, _ := tagGet(site, rec.Header().Get("Location")); code != http.StatusNotFound {
+				t.Errorf("%s: redirect %q lands on %d, want 404", path, rec.Header().Get("Location"), code)
+			}
+		default:
+			t.Errorf("%s: status %d, want 404 or a redirect to one", path, rec.Code)
+		}
+	}
+}

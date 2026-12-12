@@ -154,19 +154,28 @@ func TestTagPage_TrailingSlashUnsafeStill404(t *testing.T) {
 			t.Errorf("%s: status %d, want 404", path, code)
 		}
 	}
-	// A doubled slash is cleaned by the mux into a redirect; it never serves
-	// a page itself, and what it redirects to must still be a 404 here.
-	for _, path := range []string{"/tag/a//", "/tag//"} {
-		rec := httptest.NewRecorder()
-		site.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		switch rec.Code {
-		case http.StatusNotFound:
-		case 301, 307, 308:
-			if code, _ := tagGet(site, rec.Header().Get("Location")); code != http.StatusNotFound {
-				t.Errorf("%s: redirect %q lands on %d, want 404", path, rec.Header().Get("Location"), code)
-			}
-		default:
-			t.Errorf("%s: status %d, want 404 or a redirect to one", path, rec.Code)
+	// A doubled slash is a 404 directly, never a redirect first. Go through a
+	// real server with redirects off so the mux's own cleaning is in play.
+	srv := httptest.NewServer(site.routes())
+	defer srv.Close()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	for _, path := range []string{"/tag/a//", "/tag//", "/tag///", "/tag/a///"} {
+		resp, err := client.Get(srv.URL + path)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
 		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound || resp.Header.Get("Location") != "" {
+			t.Errorf("%s: status %d location %q, want direct 404", path, resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+	// Valid parity and other routing are untouched.
+	if resp, err := client.Get(srv.URL + "/tag/earth/"); err != nil || resp.StatusCode != http.StatusOK {
+		t.Errorf("/tag/earth/: %v %v", resp, err)
+	}
+	if resp, err := client.Get(srv.URL + "/tag"); err != nil || resp.StatusCode != http.StatusTemporaryRedirect {
+		t.Errorf("/tag: %v %v", resp, err)
 	}
 }

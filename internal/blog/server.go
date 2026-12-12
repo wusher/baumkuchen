@@ -279,7 +279,20 @@ func (s *Site) routes() http.Handler {
 	mux.HandleFunc("/post/", s.handlePost)
 	mux.HandleFunc("/tag/", s.handleTag)
 	mux.HandleFunc("/", s.handleIndex)
-	return mux
+	return s.rejectMalformedTag(mux)
+}
+
+// rejectMalformedTag answers a /tag/ path with an empty segment ("/tag//",
+// "/tag/a//") with a 404 itself. The mux would otherwise clean the path
+// and redirect first, so the reader would see a 307 before the 404.
+func (s *Site) rejectMalformedTag(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/tag/") && strings.Contains(r.URL.Path, "//") {
+			s.notFound(w)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Listen opens the socket and gives the listener back.

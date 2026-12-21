@@ -235,3 +235,13 @@ func removeEmptyFolders(dir string, folders []string) error {
 	}
 	return nil
 }
+
+// RemoveManifest removes the list of the files a build wrote, when it is
+// there. A folder made new for each build has no use for it.
+func RemoveManifest(dir string) error {
+	err := os.Remove(filepath.Join(dir, manifestName))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}

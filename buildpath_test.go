@@ -335,3 +335,86 @@ func TestTheCleanBuildCommandKeepsAFileTheWriterAdded(t *testing.T) {
 		}
 	}
 }
+
+// --no-manifest on a folder that is not there leaves no list.
+func TestNoManifestCleanBuildIntoAMissingFolder(t *testing.T) {
+	// arrange
+	posts := writing(t)
+	out := filepath.Join(t.TempDir(), "dist")
+	t.Chdir(t.TempDir())
+
+	// act
+	code, _, stderr := buildWith(t, "build", posts, "-o", out, "--clean", "--no-manifest")
+
+	// assert
+	if code != 0 {
+		t.Fatalf("code %d: %s", code, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(out, "index.html")); err != nil {
+		t.Errorf("index.html: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(out, ".baumkuchen-build")); !os.IsNotExist(err) {
+		t.Errorf("the list is there: %v", err)
+	}
+}
+
+// --clean --no-manifest on an earlier normal build removes the stale pages;
+// a later plain --clean then refuses the folder and removes nothing.
+func TestNoManifestAfterANormalBuildThenCleanRefuses(t *testing.T) {
+	// arrange
+	posts := writing(t)
+	write(t, filepath.Join(posts, "two.md"),
+		"---\ndate: 2026-01-03\n---\n\n# Two\n\n# Sentence\n\nA line.\n")
+	out := t.TempDir()
+	t.Chdir(t.TempDir())
+	if code, _, e := buildWith(t, "build", posts, "-o", out); code != 0 {
+		t.Fatal(e)
+	}
+	stale := filepath.Join(out, "post", "two", "index.html")
+	if _, err := os.Stat(stale); err != nil {
+		t.Fatalf("no page for two: %v", err)
+	}
+	if err := os.Remove(filepath.Join(posts, "two.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	// act
+	code, _, stderr := buildWith(t, "build", posts, "-o", out, "--clean", "--no-manifest")
+
+	// assert
+	if code != 0 {
+		t.Fatalf("code %d: %s", code, stderr)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Errorf("the stale page is still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(out, ".baumkuchen-build")); !os.IsNotExist(err) {
+		t.Errorf("the list is there: %v", err)
+	}
+	code, _, _ = buildWith(t, "build", posts, "-o", out, "--clean")
+	if code == 0 {
+		t.Fatal("--clean on a folder with no list must refuse")
+	}
+	if _, err := os.Stat(filepath.Join(out, "index.html")); err != nil {
+		t.Errorf("the refused clean removed index.html: %v", err)
+	}
+}
+
+// --clean alone keeps the list.
+func TestCleanWithoutNoManifestKeepsTheList(t *testing.T) {
+	// arrange
+	posts := writing(t)
+	out := filepath.Join(t.TempDir(), "dist")
+	t.Chdir(t.TempDir())
+
+	// act
+	code, _, stderr := buildWith(t, "build", posts, "-o", out, "--clean")
+
+	// assert
+	if code != 0 {
+		t.Fatalf("code %d: %s", code, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(out, ".baumkuchen-build")); err != nil {
+		t.Errorf("the list is missing: %v", err)
+	}
+}

@@ -849,3 +849,28 @@ func TestExport_LinksBareUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// The list of the files can be taken away after the build; the site stays.
+func TestRemoveManifestLeavesTheSite(t *testing.T) {
+	// arrange
+	site, _ := siteWithPosts(t)
+	out := t.TempDir()
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+
+	// act
+	err := RemoveManifest(out)
+	again := RemoveManifest(out)
+
+	// assert
+	if err != nil || again != nil {
+		t.Fatalf("remove: %v, %v", err, again)
+	}
+	if _, err := os.Stat(filepath.Join(out, ".baumkuchen-build")); !os.IsNotExist(err) {
+		t.Errorf("the list is still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "index.html")); err != nil {
+		t.Errorf("index.html: %v", err)
+	}
+}

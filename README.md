@@ -236,6 +236,7 @@ so the file can be short, or missing altogether.
     posts: posts           # where the markdown is read from
     dist:  dist            # where the built site is written
     base:  /baumkuchen     # the folder it is published in; empty for the root
+    links: bare            # bare (/post/x) or slash (/post/x/)
     addr:  127.0.0.1:8080  # where the server listens
 
 A flag beats the file, and only a flag you actually gave:
@@ -590,6 +591,21 @@ Leave `base` empty for a custom domain or a user site, both of which are
 served from the root. Only `href="/…"` and `src="/…"` are touched, so an
 address with a scheme, or one that starts `//`, is left alone. The running
 server ignores `base` altogether: the live site always answers at the root.
+
+### Links with a slash
+
+A build writes each page as `post/<slug>/index.html`, and links to it as
+`/post/<slug>`. A host has to map that to the folder. GitHub Pages does;
+a host that does not (DigitalOcean App Platform, the Spaces CDN, any host that
+does not map `/x` to `/x/index.html`) needs the slash:
+
+    links: slash
+
+or `build --links slash`. With `bare` (the default) the links are
+`/post/<slug>` and `/tag/<tag>`; with `slash` they are `/post/<slug>/` and
+`/tag/<tag>/`, in the cards, the tag links, the pinned pages, the links
+between posts and `404.html`. `base` still applies (`/blog/post/<slug>/`).
+Any other value stops the build. `serve` answers both forms.
 
 ## Publishing
 

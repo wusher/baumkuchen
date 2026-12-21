@@ -15,8 +15,9 @@ import (
 // carries no depth.
 //
 // The URLs are the ones the server serves: a post lands at
-// dir/post/<slug>/index.html, so /post/<slug> works on a static host with no
-// rewrite rule. The folder is made if it is not there, and a file that is
+// dir/post/<slug>/index.html, so /post/<slug> works on a static host that maps it
+// to the folder; with links set to slash the links end with a slash, for a
+// host that does not. The folder is made if it is not there, and a file that is
 // already there is written over. Removing an old build stays a separate,
 // deliberate step, with one exception: a public build removes the page of a
 // post that is a draft now, because that page would still be served.
@@ -67,7 +68,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		if err := s.renderTo(&page, name, data); err != nil {
 			return err
 		}
-		if err := os.WriteFile(path, withBase(page.Bytes(), s.base), 0o644); err != nil {
+		if err := os.WriteFile(path, withLinks(page.Bytes(), s.base, s.links == LinksSlash), 0o644); err != nil {
 			return err
 		}
 		note(path)
@@ -377,7 +378,15 @@ func CleanBuild(dir string) error {
 // belongs to another host) and one that is relative are left alone, and so is
 // the text of a page — a post that shows href="/x" in a paragraph keeps it.
 func withBase(page []byte, base string) []byte {
-	if base == "" {
+	return withLinks(page, base, false)
+}
+
+// withLinks is withBase, and with slash set it also ends a link to a post or
+// a tag page with a slash, so a host that does not map /post/x to
+// /post/x/index.html still finds the page. The slash goes on before the folder
+// is put in front.
+func withLinks(page []byte, base string, slash bool) []byte {
+	if base == "" && !slash {
 		return page
 	}
 	var out bytes.Buffer
@@ -401,7 +410,7 @@ func withBase(page []byte, base string) []byte {
 			out.Write(page[lt:i])
 		case len(rest) > 1 && isLetter(rest[1]):
 			var name string
-			i, name = rewriteTag(&out, page, i, base)
+			i, name = rewriteTag(&out, page, i, base, slash)
 			// the text inside these is not markup: leave it exactly as it is
 			switch name {
 			case "script", "style", "textarea", "title":
@@ -454,7 +463,7 @@ func isSpace(c byte) bool {
 // rewriteTag copies the start tag that begins at page[i] into out, with the
 // folder put in front of a root link in href or src. It gives the index just
 // after the tag and the tag's name in lower case.
-func rewriteTag(out *bytes.Buffer, page []byte, i int, base string) (int, string) {
+func rewriteTag(out *bytes.Buffer, page []byte, i int, base string, slash bool) (int, string) {
 	start := i
 	i++ // the <
 	for i < len(page) && !isSpace(page[i]) && page[i] != '/' && page[i] != '>' {
@@ -524,6 +533,9 @@ func rewriteTag(out *bytes.Buffer, page []byte, i int, base string) (int, string
 		}
 		value := page[vstart:vend]
 		if attr == "href" || attr == "src" {
+			if slash && attr == "href" {
+				value = slashLink(value)
+			}
 			out.Write(rebase(value, base))
 		} else {
 			out.Write(value)
@@ -553,6 +565,33 @@ func rebase(value []byte, base string) []byte {
 	out = append(out, value[:off]...)
 	out = append(out, base...)
 	return append(out, value[off:]...)
+}
+
+// slashLink ends a root link of exactly /post/<one segment> or
+// /tag/<one segment> with a slash, before any query or fragment. Any other
+// link is given back as it is.
+func slashLink(value []byte) []byte {
+	off := 0
+	for off < len(value) && isSpace(value[off]) {
+		off++
+	}
+	v := string(value[off:])
+	rest, ok := strings.CutPrefix(v, "/post/")
+	if !ok {
+		rest, ok = strings.CutPrefix(v, "/tag/")
+	}
+	if !ok {
+		return value
+	}
+	end := strings.IndexAny(rest, "?#")
+	path, tail := rest, ""
+	if end >= 0 {
+		path, tail = rest[:end], rest[end:]
+	}
+	if path == "" || strings.Contains(path, "/") {
+		return value
+	}
+	return []byte(v[:len(v)-len(rest)] + path + "/" + tail)
 }
 
 // cleanBase gives the folder a leading slash and no trailing one, so the

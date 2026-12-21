@@ -15,7 +15,7 @@ func TestTheHelpNamesTheValueEachFlagTakes(t *testing.T) {
 	// arrange
 	cases := map[string][]string{
 		"serve":  {"--addr ADDR", "--title TEXT", "--heading TEXT", "--favicon PATH"},
-		"build":  {"-o, --out DIR", "--base PATH", "--title TEXT", "--heading TEXT", "--favicon PATH"},
+		"build":  {"-o, --out DIR", "--base PATH", "--links STYLE", "--title TEXT", "--heading TEXT", "--favicon PATH"},
 		"bundle": {"-o, --out FILE"},
 	}
 

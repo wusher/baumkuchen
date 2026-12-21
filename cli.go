@@ -74,6 +74,7 @@ func commandList() []command {
 			flags: []flagDef{
 				{name: "out", short: "o", arg: true, word: "DIR", desc: "the folder to write the site into"},
 				{name: "base", arg: true, word: "PATH", desc: "the folder the site is published in"},
+				{name: "links", arg: true, word: "STYLE", desc: "the form of the links: bare or slash"},
 				{name: "clean", desc: "remove the files of an earlier build first"},
 				{name: "no-manifest", desc: "leave no list of the written files (for a folder made new each build)"},
 				{name: "drafts", desc: "put the drafts in the built site"},

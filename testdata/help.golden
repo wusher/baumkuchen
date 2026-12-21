@@ -60,6 +60,7 @@ Usage:
 Flags:
   -o, --out DIR          the folder to write the site into
   --base PATH            the folder the site is published in
+  --links STYLE          the form of the links: bare or slash
   --clean                remove the files of an earlier build first
   --no-manifest          leave no list of the written files (for a folder made new each build)
   --drafts               put the drafts in the built site

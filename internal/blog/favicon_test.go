@@ -41,7 +41,7 @@ func TestFaviconServedAndExported(t *testing.T) {
 				return w
 			}
 			index := request("/").Body.String()
-			if !strings.Contains(index, `<link rel="icon" href="`+c.route+`">`) ||
+			if !strings.Contains(index, `<link rel="icon" href="`+c.route+`?v=`+assetHash([]byte(c.data))+`">`) ||
 				!strings.Contains(index, `<h1>Read deeper</h1>`) {
 				t.Error("the served homepage is missing its favicon link or heading")
 			}
@@ -55,7 +55,7 @@ func TestFaviconServedAndExported(t *testing.T) {
 				t.Fatal(err)
 			}
 			index = readFile(t, filepath.Join(out, "index.html"))
-			if !strings.Contains(index, `<link rel="icon" href="/blog`+c.route+`">`) {
+			if !strings.Contains(index, `<link rel="icon" href="/blog`+c.route+`?v=`+assetHash([]byte(c.data))+`">`) {
 				t.Error("the exported favicon link must include the base")
 			}
 			if got := readFile(t, filepath.Join(out, strings.TrimPrefix(c.route, "/"))); got != c.data {

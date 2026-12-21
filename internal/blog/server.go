@@ -107,6 +107,9 @@ type Site struct {
 	// stylesheet inside the program cannot change; the development mode
 	// reads it again, because there it comes from disk.
 	cssVersion string
+	// assets holds the served stylesheet and the hash of each static file.
+	// It is built again in the development mode, under templatesMu.
+	assets *assetTable
 }
 
 // New reads the posts and builds the pages.
@@ -149,7 +152,12 @@ func New(cfg Config) (*Site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read stylesheet: %w", err)
 	}
+	assets, err := newAssetTable(cfg.Static)
+	if err != nil {
+		return nil, err
+	}
 	s := &Site{
+		assets:          assets,
 		cssVersion:      cssVersion,
 		store:           NewStoreFrom(src),
 		pages:           pages,
@@ -216,6 +224,8 @@ type pageData struct {
 	Description string
 	Favicon     string
 	Year        int
+	// assets is set by renderTo; the Static method reads it.
+	assets *assetTable
 }
 
 // PostPath gives the address of a post: /post/ and then the slug as ONE path
@@ -267,6 +277,7 @@ func buildPages(files fs.FS) (map[string]*template.Template, error) {
 // the content, so a writer can add one without a build.
 func (s *Site) routes() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/static/style.css", s.serveStylesheet)
 	mux.Handle("/static/", filesOnly(s.static))
 	mux.Handle("/media/", http.StripPrefix("/media/",
 		filesOnly(s.media)))
@@ -365,6 +376,17 @@ func filesOnly(files fs.FS) http.Handler {
 	})
 }
 
+// serveStylesheet serves the stylesheet with the font hashes in it, the same
+// bytes the build writes. The query string is ignored.
+func (s *Site) serveStylesheet(w http.ResponseWriter, r *http.Request) {
+	s.reloadStylesheet()
+	s.templatesMu.RLock()
+	css := s.assets.css
+	s.templatesMu.RUnlock()
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	_, _ = w.Write(css)
+}
+
 func (s *Site) reload() {
 	if err := s.store.Refresh(); err != nil {
 		s.warnf("reload: %v", err)
@@ -413,8 +435,14 @@ func (s *Site) reloadStylesheet() {
 		s.warnf("reload stylesheet: %v", err)
 		return
 	}
+	assets, err := newAssetTable(s.static)
+	if err != nil {
+		s.warnf("reload stylesheet: %v", err)
+		return
+	}
 	s.templatesMu.Lock()
 	s.cssVersion = version
+	s.assets = assets
 	s.templatesMu.Unlock()
 }
 
@@ -448,10 +476,12 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 		}
 	}
 	if s.favicon.name != "" {
-		data.Favicon = "/" + s.favicon.name
+		data.Favicon = "/" + s.favicon.name + "?v=" + assetHash(s.favicon.data)
 	}
 	s.reloadTemplates()
+	s.reloadStylesheet()
 	s.templatesMu.RLock()
+	data.assets = s.assets
 	t, ok := s.pages[name]
 	s.templatesMu.RUnlock()
 	if !ok {

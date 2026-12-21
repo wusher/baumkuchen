@@ -413,7 +413,7 @@ func TestExportUnderAFolder(t *testing.T) {
 	post := readFile(t, filepath.Join(out, "post", "one", "index.html"))
 
 	// assert
-	for _, want := range []string{`href="/baumkuchen/static/style.css"`, `href="/baumkuchen/post/one"`} {
+	for _, want := range []string{`href="/baumkuchen/static/style.css?v=`, `href="/baumkuchen/post/one"`} {
 		if !strings.Contains(index, want) {
 			t.Errorf("the index is missing %s", want)
 		}
@@ -681,8 +681,8 @@ func TestExportBaseWithDollarIsLiteral(t *testing.T) {
 
 			// assert
 			for _, want := range []string{
-				`href="` + base + `/static/style.css"`, // stylesheet
-				`href="` + base + `/post/one"`,         // post link
+				`href="` + base + `/static/style.css?v=`, // stylesheet
+				`href="` + base + `/post/one"`,           // post link
 			} {
 				if !strings.Contains(index, want) {
 					t.Errorf("the index is missing %s in\n%s", want, index)

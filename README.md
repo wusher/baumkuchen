@@ -470,6 +470,10 @@ Two families, and both are inside the program, in `static/fonts/`. The page
 asks no other host for a font, so the site reads the same with no network, and
 no reader is reported to a font service.
 
+If you change a face in `static/style.css`, the `?v=<hash>` of the font file
+is added to its `url(...)` for you, in the served and the built stylesheet.
+Keep the url relative: `url(fonts/<file>)`.
+
 * **Literata** sets the writing. It was drawn for reading books on a screen: a
   tall lower case, an even colour, and figures that cannot be taken for
   letters.
@@ -524,6 +528,16 @@ deploy:
     dist/static/fonts/*
     dist/media/*
     dist/.baumkuchen-build   the list of the files the build wrote
+
+The built site asks for its own files (stylesheet, script, fonts, favicon)
+with `?v=<hash>`: the first 8 hex characters of the SHA-256 of the file, for
+example `/static/style.css?v=3f9a1c2b`. A CDN that keeps a file for a fixed
+time (the cache of DigitalOcean App Platform cannot be turned off) can then
+never give a new page an old file. A query string was chosen over hashed file
+names so the file names, the `static/` folder and the build list stay as they
+are. If a CDN ignores query strings, the fallback is hashed file names
+(`style.3f9a1c2b.css`); that would be a new decision, made in
+`internal/blog/assets.go`. Pictures in `/media/` keep their addresses.
 
 A draft never reaches it, and neither does a file with no depth, unless
 `--drafts` is given. `make export` clears the folder of the last build first,

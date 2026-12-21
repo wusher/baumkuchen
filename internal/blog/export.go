@@ -127,6 +127,11 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		if err != nil {
 			return err
 		}
+		if name == "style.css" {
+			s.templatesMu.RLock()
+			b = s.assets.css
+			s.templatesMu.RUnlock()
+		}
 		out := filepath.Join(dir, "static", filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 			return err

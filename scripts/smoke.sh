@@ -95,7 +95,7 @@ fi
   || fail "the build in a folder did not finish: $(cat "$work/build.log")"
 grep -q 'href="/baumkuchen/post/hello"' "$work/site-folder/index.html" \
   || fail "the built index does not carry the folder"
-grep -q 'href="/baumkuchen/static/fonts/literata.woff2"' "$work/site-folder/index.html" \
+grep -q 'href="/baumkuchen/static/fonts/literata.woff2?v=' "$work/site-folder/index.html" \
   || fail "the typeface is not asked for from the folder"
 
 # ---- the check: the same report as text and as JSON ----

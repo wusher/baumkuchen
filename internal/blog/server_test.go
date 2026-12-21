@@ -121,20 +121,7 @@ func TestReloadRereadsAChangedPost(t *testing.T) {
 // the browser watcher, and changes the versions that watcher polls.
 func TestLiveReloadsTemplatesAndCSS(t *testing.T) {
 	// arrange
-	root := t.TempDir()
-	for _, dir := range []string{"templates", "static"} {
-		if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, name := range []string{"layout.html", "index.html", "post.html", "404.html"} {
-		body, err := os.ReadFile(filepath.Join("..", "..", "templates", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		write(t, filepath.Join(root, "templates"), name, string(body))
-	}
-	write(t, filepath.Join(root, "static"), "style.css", "body { color: red; }")
+	root := templatesOnDisk(t)
 	posts := t.TempDir()
 	postFile(t, posts, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
 	files := os.DirFS(root)
@@ -299,6 +286,13 @@ func templatesOnDisk(t *testing.T) string {
 		write(t, filepath.Join(root, "templates"), name, string(body))
 	}
 	write(t, filepath.Join(root, "static"), "style.css", "body { color: red; }")
+	write(t, filepath.Join(root, "static"), "app.js", "//")
+	if err := os.Mkdir(filepath.Join(root, "static", "fonts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"literata.woff2", "jost.woff2"} {
+		write(t, filepath.Join(root, "static", "fonts"), f, f)
+	}
 	return root
 }
 

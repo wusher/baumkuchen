@@ -175,7 +175,9 @@ func TestTagPage_TrailingSlashUnsafeStill404(t *testing.T) {
 	if resp, err := client.Get(srv.URL + "/tag/earth/"); err != nil || resp.StatusCode != http.StatusOK {
 		t.Errorf("/tag/earth/: %v %v", resp, err)
 	}
-	if resp, err := client.Get(srv.URL + "/tag"); err != nil || resp.StatusCode != http.StatusTemporaryRedirect {
+	// the mux redirects /tag to /tag/ (301 before Go 1.25, 307 after)
+	if resp, err := client.Get(srv.URL + "/tag"); err != nil ||
+		(resp.StatusCode != http.StatusTemporaryRedirect && resp.StatusCode != http.StatusMovedPermanently) {
 		t.Errorf("/tag: %v %v", resp, err)
 	}
 }

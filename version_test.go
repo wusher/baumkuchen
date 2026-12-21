@@ -18,11 +18,11 @@ func TestVersionFrom(t *testing.T) {
 		want    string
 	}{
 		{"ldflags win", "v1.2.3", "abc1234", "2026-09-01",
-			&debug.BuildInfo{Main: debug.Module{Version: "v0.1.0"}, Settings: vcs}, true,
+			&debug.BuildInfo{Main: debug.Module{Version: "v0.0.1"}, Settings: vcs}, true,
 			"baumkuchen v1.2.3 (abc1234, 2026-09-01)"},
 		{"module version", "dev", "none", "unknown",
-			&debug.BuildInfo{Main: debug.Module{Version: "v0.1.0"}}, true,
-			"baumkuchen v0.1.0 (none, unknown)"},
+			&debug.BuildInfo{Main: debug.Module{Version: "v0.0.1"}}, true,
+			"baumkuchen v0.0.1 (none, unknown)"},
 		{"devel with vcs", "dev", "none", "unknown",
 			&debug.BuildInfo{Main: debug.Module{Version: "(devel)"}, Settings: vcs}, true,
 			"baumkuchen dev (0123456, 2026-12-01T10:00:00)"},

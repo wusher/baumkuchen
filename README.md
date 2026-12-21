@@ -124,15 +124,15 @@ that is not there stops the bundle and is named.
 
 With Go on the machine, one line installs it from anywhere:
 
-    go install github.com/wusher/baumkuchen@v0.1.0
+    go install github.com/wusher/baumkuchen@v0.0.1
 
 Or keep it as a tool of the site's own module, and run it with `go tool`:
 
-    go get -tool github.com/wusher/baumkuchen@v0.1.0
+    go get -tool github.com/wusher/baumkuchen@v0.0.1
     go tool baumkuchen build
 
 `baumkuchen version` then prints the tag, as in
-`baumkuchen v0.1.0 (none, unknown)`.
+`baumkuchen v0.0.1 (none, unknown)`.
 
 From a clone of the repository:
 
@@ -178,16 +178,16 @@ A pushed version tag publishes the program as a GitHub release:
 
     git tag v1.2.3 && git push origin v1.2.3
 
-For the first release, `v0.1.0`, check first that `go test ./...` passes on
+For the first release, `v0.0.1`, check first that `go test ./...` passes on
 master, because the release workflow runs the tests and a failing test
 publishes nothing. Then, from the merged master commit:
 
-    git tag v0.1.0 && git push origin v0.1.0
+    git tag v0.0.1 && git push origin v0.0.1
 
 When the workflow is done, check that the release holds
 `baumkuchen_*_linux_amd64.tar.gz` and `sha256sums.txt`, and that
-`go install github.com/wusher/baumkuchen@v0.1.0 && baumkuchen version`
-prints `v0.1.0`.
+`go install github.com/wusher/baumkuchen@v0.0.1 && baumkuchen version`
+prints `v0.0.1`.
 
 `.github/workflows/release.yml` runs the format, the vet, the tests and the
 smoke test first, so a broken tag publishes nothing. Then GoReleaser builds
@@ -648,7 +648,7 @@ A site can be built by App Platform from its own repository, with
 Make the module once, with Go 1.24 or newer:
 
     go mod init example.com/site
-    go get -tool github.com/wusher/baumkuchen@v0.1.0
+    go get -tool github.com/wusher/baumkuchen@v0.0.1
 
 `go.mod` then holds the line `tool github.com/wusher/baumkuchen` and a
 `require` line. Commit `go.mod` and `go.sum`, so the Go buildpack is detected.

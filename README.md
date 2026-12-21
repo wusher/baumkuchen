@@ -575,7 +575,7 @@ and the write can be cleaned again.
 
 `--no-manifest` leaves no `.baumkuchen-build` in the folder: the build removes
 it at the end. Use it only for a folder that is made new for each build, such
-as the folder of a host's build. `--clean --no-manifest --links slash` cleans from the list
+as the folder of a host's build. `--clean --no-manifest` cleans from the list
 of an earlier build (or does nothing on a missing or empty folder), writes the
 site, and removes the list. A later `--clean` on that folder is refused,
 because it holds files but no `.baumkuchen-build`, and nothing says which

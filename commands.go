@@ -596,6 +596,11 @@ func (w *work) build() error {
 	if err != nil {
 		return fmt.Errorf("build: %w", err)
 	}
+	if w.cmd.bool("no-manifest") {
+		if err := blog.RemoveManifest(out); err != nil {
+			return fmt.Errorf("build: %w", err)
+		}
+	}
 	published, draftCount, incomplete := site.Counts()
 	fmt.Fprintf(w.out, "%d published post(s), %d draft(s), %d without a depth\n",
 		published, draftCount, incomplete)

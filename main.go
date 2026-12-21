@@ -57,22 +57,26 @@ var (
 // keeps about the build is used instead, so the program still says something
 // true about itself.
 func versionLine() string {
-	v, c, d := version, commit, date
-	if v == "dev" || v == "" {
-		if info, ok := debug.ReadBuildInfo(); ok {
-			if info.Main.Version != "" && info.Main.Version != "(devel)" {
-				v = info.Main.Version
-			}
-			for _, s := range info.Settings {
-				switch s.Key {
-				case "vcs.revision":
-					if c == "none" || c == "" {
-						c = shortSHA(s.Value)
-					}
-				case "vcs.time":
-					if d == "unknown" || d == "" {
-						d = shortTime(s.Value)
-					}
+	info, ok := debug.ReadBuildInfo()
+	return versionFrom(version, commit, date, info, ok)
+}
+
+// versionFrom puts the name of the build together from what the build put in
+// the program and what the Go toolchain kept about it.
+func versionFrom(v, c, d string, info *debug.BuildInfo, ok bool) string {
+	if (v == "dev" || v == "") && ok && info != nil {
+		if info.Main.Version != "" && info.Main.Version != "(devel)" {
+			v = info.Main.Version
+		}
+		for _, s := range info.Settings {
+			switch s.Key {
+			case "vcs.revision":
+				if c == "none" || c == "" {
+					c = shortSHA(s.Value)
+				}
+			case "vcs.time":
+				if d == "unknown" || d == "" {
+					d = shortTime(s.Value)
 				}
 			}
 		}

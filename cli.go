@@ -75,6 +75,7 @@ func commandList() []command {
 				{name: "out", short: "o", arg: true, word: "DIR", desc: "the folder to write the site into"},
 				{name: "base", arg: true, word: "PATH", desc: "the folder the site is published in"},
 				{name: "clean", desc: "remove the files of an earlier build first"},
+				{name: "no-manifest", desc: "leave no list of the written files (for a folder made new each build)"},
 				{name: "drafts", desc: "put the drafts in the built site"},
 				{name: "title", arg: true, word: "TEXT", desc: "the name of the site"},
 				{name: "heading", arg: true, word: "TEXT", desc: "the line under the wordmark"},

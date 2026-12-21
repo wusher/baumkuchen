@@ -124,7 +124,15 @@ that is not there stops the bundle and is named.
 
 With Go on the machine, one line installs it from anywhere:
 
-    go install github.com/wusher/baumkuchen@latest
+    go install github.com/wusher/baumkuchen@v0.1.0
+
+Or keep it as a tool of the site's own module, and run it with `go tool`:
+
+    go get -tool github.com/wusher/baumkuchen@v0.1.0
+    go tool baumkuchen build
+
+`baumkuchen version` then prints the tag, as in
+`baumkuchen v0.1.0 (none, unknown)`.
 
 From a clone of the repository:
 
@@ -169,6 +177,17 @@ writing inside. The tests in the repository do the same in Go.
 A pushed version tag publishes the program as a GitHub release:
 
     git tag v1.2.3 && git push origin v1.2.3
+
+For the first release, `v0.1.0`, check first that `go test ./...` passes on
+master, because the release workflow runs the tests and a failing test
+publishes nothing. Then, from the merged master commit:
+
+    git tag v0.1.0 && git push origin v0.1.0
+
+When the workflow is done, check that the release holds
+`baumkuchen_*_linux_amd64.tar.gz` and `sha256sums.txt`, and that
+`go install github.com/wusher/baumkuchen@v0.1.0 && baumkuchen version`
+prints `v0.1.0`.
 
 `.github/workflows/release.yml` runs the format, the vet, the tests and the
 smoke test first, so a broken tag publishes nothing. Then GoReleaser builds
@@ -539,6 +558,14 @@ a build, and it holds nothing of the build's now. A second clean finds
 nothing to remove and does not fail, so a build that fails between the clean
 and the write can be cleaned again.
 
+`--no-manifest` leaves no `.baumkuchen-build` in the folder: the build removes
+it at the end. Use it only for a folder that is made new for each build, such
+as the folder of a host's build. `--clean --no-manifest` cleans from the list
+of an earlier build (or does nothing on a missing or empty folder), writes the
+site, and removes the list. A later `--clean` on that folder is refused,
+because it holds files but no `.baumkuchen-build`, and nothing says which
+files are the build's.
+
 The finished program does the same build, without the repository:
 
     ./build/baumkuchen build ~/blog -o out
@@ -578,6 +605,50 @@ checks that the pages are the test blog, that the title, the wordmark and the
 footer carry that name, and that every link carries the folder the
 site is published in, and then publishes the result. Nothing is done by hand,
 and no password is kept in the repository.
+
+## Deploy on DigitalOcean App Platform
+
+A site can be built by App Platform from its own repository, with
+`go tool baumkuchen`. The repository holds:
+
+    baumkuchen.yml     the settings
+    posts/             the writing (the folder the settings name)
+    go.mod, go.sum
+
+Make the module once, with Go 1.24 or newer:
+
+    go mod init example.com/site
+    go get -tool github.com/wusher/baumkuchen@v0.1.0
+
+`go.mod` then holds the line `tool github.com/wusher/baumkuchen` and a
+`require` line. Commit `go.mod` and `go.sum`, so the Go buildpack is detected.
+Do not put a `Dockerfile` in the repository root: it takes precedence over the
+static site build.
+
+The app is a static site:
+
+- build command: `go tool baumkuchen build --config baumkuchen.yml --out dist --clean --no-manifest`
+- output folder: `dist`
+- error document: `404.html`
+- `base:` in `baumkuchen.yml`: empty. A custom domain and the default
+  `*.ondigitalocean.app` domain are both served from the root.
+
+The app spec:
+
+    name: my-blog
+    static_sites:
+      - name: site
+        github: {repo: you/my-blog, branch: main, deploy_on_push: true}
+        environment_slug: go
+        build_command: go tool baumkuchen build --config baumkuchen.yml --out dist --clean --no-manifest
+        output_dir: dist
+        error_document: 404.html
+
+Put it in the "App Spec" editor of the control panel, or give it to
+`doctl apps create --spec app.yaml`.
+
+To update the program, run `go get -tool github.com/wusher/baumkuchen@vX.Y.Z`
+and commit `go.mod` and `go.sum`.
 
 ## Moving between the depths
 

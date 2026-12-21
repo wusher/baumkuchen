@@ -1332,3 +1332,33 @@ func TestCheckTextNamesTheFileOfEachFinding(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildLinksFlag(t *testing.T) {
+	dir := t.TempDir()
+	posts := filepath.Join(dir, "posts")
+	write(t, filepath.Join(posts, "one.md"),
+		"---\ndate: 2026-01-02\ntag: earth\n---\n\n# One\n\n# Sentence\n\nA line about it.\n")
+	t.Chdir(t.TempDir())
+
+	out := filepath.Join(dir, "site")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"build", "--links", "slash", "-o", out, posts}, &stdout, &stderr); code != 0 {
+		t.Fatalf("the code is %d (%s)", code, stderr.String())
+	}
+	index, _ := os.ReadFile(filepath.Join(out, "index.html"))
+	if !strings.Contains(string(index), `href="/post/one/"`) || !strings.Contains(string(index), `href="/tag/earth/"`) {
+		t.Errorf("the links have no slash: %s", index)
+	}
+
+	bad := filepath.Join(dir, "bad")
+	stderr.Reset()
+	if code := run([]string{"build", "--links", "bogus", "-o", bad, posts}, &stdout, &stderr); code == 0 {
+		t.Error("a bad value was accepted")
+	}
+	if !strings.Contains(stderr.String(), "bogus") || !strings.Contains(stderr.String(), "links") {
+		t.Errorf("the error does not name the value: %s", stderr.String())
+	}
+	if _, err := os.Stat(bad); err == nil {
+		t.Error("a failed build wrote the folder")
+	}
+}

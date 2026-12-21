@@ -5,6 +5,7 @@ package blog
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 
 	"gopkg.in/yaml.v3"
@@ -29,6 +30,9 @@ type File struct {
 	// Base is the folder the built site is published in, as in /baumkuchen
 	// for a project page. Empty means the root.
 	Base string `yaml:"base"`
+	// Links is the form of the links in a build: bare (/post/x) or slash
+	// (/post/x/).
+	Links string `yaml:"links"`
 	// Addr is where the server listens.
 	Addr string `yaml:"addr"`
 }
@@ -53,6 +57,8 @@ func (f *File) Set(name, value string) {
 		f.Dist = value
 	case "base":
 		f.Base = value
+	case "links":
+		f.Links = value
 	case "addr":
 		f.Addr = value
 	}
@@ -89,6 +95,7 @@ func Defaults() File {
 		Posts:       "posts",
 		Dist:        "dist",
 		Base:        "",
+		Links:       LinksBare,
 		Addr:        "127.0.0.1:8080",
 	}
 }
@@ -161,4 +168,20 @@ func Load(raw []byte) (File, error) {
 		return Defaults(), err
 	}
 	return file, nil
+}
+
+// The forms a link can take in a build.
+const (
+	LinksBare  = "bare"
+	LinksSlash = "slash"
+)
+
+// ValidLinks refuses a value of the links setting that is not a form. Empty
+// means bare.
+func ValidLinks(v string) error {
+	switch v {
+	case "", LinksBare, LinksSlash:
+		return nil
+	}
+	return fmt.Errorf("links: %q is not one of bare, slash", v)
 }

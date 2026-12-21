@@ -134,7 +134,7 @@ func (w *work) settings() (*settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range []string{"title", "heading", "base"} {
+	for _, name := range []string{"title", "heading", "base", "links"} {
 		if v, ok := w.cmd.text(name); ok {
 			set.file.Set(name, v)
 		}
@@ -313,6 +313,7 @@ func (w *work) site(drafts bool) (*blog.Site, error) {
 		Templates:     templateFS,
 		Static:        staticFS,
 		Base:          set.file.Base,
+		Links:         set.file.Links,
 		Title:         set.file.Title,
 		Heading:       set.file.Heading,
 		Description:   set.file.Description,

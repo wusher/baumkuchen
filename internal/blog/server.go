@@ -41,6 +41,8 @@ type Config struct {
 	// root: "/baumkuchen" for a GitHub project page. The running server
 	// always answers at the root and ignores this.
 	Base string
+	// Links is the form of the links in a build: bare or slash. Empty is bare.
+	Links string
 	// Title is the name of the site.
 	Title string
 	// Heading is the homepage h1. Empty hides it.
@@ -89,6 +91,7 @@ type Site struct {
 	templates   fs.FS
 	static      fs.FS
 	base        string
+	links       string
 	title       string
 	heading     string
 	description string
@@ -119,6 +122,9 @@ func New(cfg Config) (*Site, error) {
 	// what is wrong.
 	if cfg.Info == nil {
 		cfg.Info = log.New(io.Discard, "", 0)
+	}
+	if err := ValidLinks(cfg.Links); err != nil {
+		return nil, err
 	}
 	// The default is applied here, once, so every page reads one value.
 	description := cfg.Description
@@ -166,6 +172,7 @@ func New(cfg Config) (*Site, error) {
 		templates:       cfg.Templates,
 		static:          cfg.Static,
 		base:            cleanBase(cfg.Base),
+		links:           cfg.Links,
 		title:           cfg.Title,
 		heading:         cfg.Heading,
 		description:     description,

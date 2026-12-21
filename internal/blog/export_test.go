@@ -4,12 +4,14 @@ import (
 	"github.com/wusher/baumkuchen/internal/content"
 	"html/template"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -753,6 +755,97 @@ func TestExportCopiesSeveralPictures(t *testing.T) {
 	for _, name := range []string{"a.jpg", "b.svg", "c.png"} {
 		if _, err := os.Stat(filepath.Join(out, "media", name)); err != nil {
 			t.Errorf("%s was not copied: %v", name, err)
+		}
+	}
+}
+
+func TestWithLinks_Slash(t *testing.T) {
+	cases := map[string]string{
+		`<a href="/post/a">x</a>`:         `<a href="/post/a/">x</a>`,
+		`<a href="/post/a#x">x</a>`:       `<a href="/post/a/#x">x</a>`,
+		`<a href="/tag/meta?x=1">x</a>`:   `<a href="/tag/meta/?x=1">x</a>`,
+		`<a href="/post/a/">x</a>`:        `<a href="/post/a/">x</a>`,
+		`<a href="/post/a/b">x</a>`:       `<a href="/post/a/b">x</a>`,
+		`<a href="/static/a.css">x</a>`:   `<a href="/static/a.css">x</a>`,
+		`<a href="/media/p.png">x</a>`:    `<a href="/media/p.png">x</a>`,
+		`<a href="https://e.com/post/a">`: `<a href="https://e.com/post/a">`,
+		`<a href="//h/post/a">x</a>`:      `<a href="//h/post/a">x</a>`,
+		`<a href="post/a">x</a>`:          `<a href="post/a">x</a>`,
+		`<img src="/post/a">`:             `<img src="/post/a">`,
+		`<p>see /post/a here</p>`:         `<p>see /post/a here</p>`,
+		`<a href="/post/v1.2">x</a>`:      `<a href="/post/v1.2/">x</a>`,
+	}
+	for in, want := range cases {
+		if got := string(withLinks([]byte(in), "", true)); got != want {
+			t.Errorf("%s: got %s, want %s", in, got, want)
+		}
+	}
+	got := string(withLinks([]byte(`<a href="/post/a#x">x</a>`), "/b", true))
+	if got != `<a href="/b/post/a/#x">x</a>` {
+		t.Errorf("with base: %s", got)
+	}
+	in := `<a href="/post/a">x</a>`
+	if string(withLinks([]byte(in), "", false)) != in {
+		t.Error("bare changed the page")
+	}
+}
+
+func linksExport(t *testing.T, links string) string {
+	t.Helper()
+	dir := t.TempDir()
+	postFile(t, dir, "open.md", "---\ndate: 2026-01-02\ntag: earth\n---\n", "Open")
+	write(t, dir, "other.md", "---\ndate: 2026-01-03\ntag: sky\n---\n\n# Other\n\n# Sentence\n\nSee [open](/post/open) and [t](/tag/earth#x).\n")
+	postFile(t, dir, "about.md", "---\ndate: 2025-01-01\npinned: true\n---\n", "About")
+	root := os.DirFS("../..")
+	s, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Links: links, Base: "/b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if _, err := s.ExportWith(out, false); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+var hrefValue = regexp.MustCompile(`href="(/[^"]*)"`)
+
+func TestExport_LinksSlash(t *testing.T) {
+	out := linksExport(t, "slash")
+	seen := 0
+	filepath.WalkDir(out, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".html") {
+			return err
+		}
+		b, _ := os.ReadFile(p)
+		for _, m := range hrefValue.FindAllStringSubmatch(string(b), -1) {
+			path := strings.SplitN(strings.SplitN(m[1], "#", 2)[0], "?", 2)[0]
+			if strings.HasPrefix(path, "//") {
+				continue
+			}
+			seen++
+			if !strings.HasSuffix(path, "/") && filepath.Ext(path) == "" {
+				t.Errorf("%s: href %q has no slash", p, m[1])
+			}
+		}
+		return nil
+	})
+	if seen == 0 {
+		t.Fatal("no links seen")
+	}
+	b, _ := os.ReadFile(filepath.Join(out, "post", "other", "index.html"))
+	if !strings.Contains(string(b), `href="/b/post/open/"`) || !strings.Contains(string(b), `href="/b/tag/earth/#x"`) {
+		t.Errorf("body links not slashed: %s", b)
+	}
+}
+
+func TestExport_LinksBareUnchanged(t *testing.T) {
+	a, b := linksExport(t, ""), linksExport(t, "bare")
+	for _, f := range []string{"index.html", "post/other/index.html", "404.html"} {
+		x, _ := os.ReadFile(filepath.Join(a, f))
+		y, _ := os.ReadFile(filepath.Join(b, f))
+		if string(x) != string(y) || !strings.Contains(string(x), `href="/b/post/open"`) && f != "404.html" {
+			t.Errorf("%s differs or is slashed", f)
 		}
 	}
 }

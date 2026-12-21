@@ -572,3 +572,12 @@ func (r *readCountFS) Open(name string) (fs.File, error) {
 	}
 	return r.FS.Open(name)
 }
+
+func TestPost_TrailingSlashParity(t *testing.T) {
+	site, _ := siteWithPosts(t)
+	c1, b1 := tagGet(site, "/post/open")
+	c2, b2 := tagGet(site, "/post/open/")
+	if c1 != 200 || c2 != 200 || b1 != b2 {
+		t.Errorf("status %d/%d, same = %v", c1, c2, b1 == b2)
+	}
+}

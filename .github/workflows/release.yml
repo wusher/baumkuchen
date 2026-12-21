@@ -1,0 +1,47 @@
+# Publish the program when a version tag is pushed, for example v1.2.3.
+#
+# The checks run first, so a broken tag publishes nothing. Then GoReleaser
+# builds the program for every system, writes the archives and the checksums,
+# and makes the GitHub release. It needs the whole history for the notes.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+
+      - name: The format and the vet
+        run: make check
+
+      - name: The tests
+        run: make test
+
+      - name: The finished program
+        run: make release
+
+      - name: The program stands on its own
+        run: scripts/smoke.sh build/baumkuchen
+
+      - name: The release
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

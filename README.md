@@ -164,6 +164,22 @@ the repository, writes some posts for the test, builds the site, serves it,
 changes a post and sees the change, and does the same with a copy that has the
 writing inside. The tests in the repository do the same in Go.
 
+### A release
+
+A pushed version tag publishes the program as a GitHub release:
+
+    git tag v1.2.3 && git push origin v1.2.3
+
+`.github/workflows/release.yml` runs the format, the vet, the tests and the
+smoke test first, so a broken tag publishes nothing. Then GoReleaser builds
+the program for linux, darwin and windows on both chips, and the release holds
+a `tar.gz` for each (a `zip` for windows), `sha256sums.txt`, and notes made
+from the commits. The settings are in `.goreleaser.yaml`; the files are
+written to `build/goreleaser`. To try it without publishing:
+
+    goreleaser check
+    goreleaser release --snapshot --clean
+
 ## The targets
 
     make setup     # the Go modules, and the link to the writing
@@ -760,7 +776,8 @@ reports and how it counts.
     posts/      a link to the writing, which lives outside this repository
     baumkuchen.yml  the settings
     Makefile    the targets above
-    .github/workflows/  the checks on every push, and the publishing
+    .goreleaser.yaml  the release: the archives and the checksums
+    .github/workflows/  the checks on every push, the publishing, and release.yml
 
 The tests run on writing made for them. The one test that reads the real
 posts skips when they are not there, and runs when `BAUMKUCHEN_POSTS` names

@@ -1,0 +1,58 @@
+# The release: the program for every system it runs on, in archives, with a
+# file of checksums, as a GitHub release. The workflow in
+# .github/workflows/release.yml runs it when a version tag is pushed.
+#
+# It builds the same as `make releases`. The files go into build/, which git
+# ignores, and not into dist/, which is where an exported site goes.
+version: 2
+
+project_name: baumkuchen
+
+dist: build/goreleaser
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: baumkuchen
+    main: .
+    binary: baumkuchen
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Tag}} -X main.commit={{.ShortCommit}} -X main.date={{.CommitDate}}
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: '{{ .CommitTimestamp }}'
+
+archives:
+  - id: baumkuchen
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+
+checksum:
+  name_template: sha256sums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+
+release:
+  github:
+    owner: wusher
+    name: baumkuchen

@@ -575,7 +575,7 @@ and the write can be cleaned again.
 
 `--no-manifest` leaves no `.baumkuchen-build` in the folder: the build removes
 it at the end. Use it only for a folder that is made new for each build, such
-as the folder of a host's build. `--clean --no-manifest` cleans from the list
+as the folder of a host's build. `--clean --no-manifest --links slash` cleans from the list
 of an earlier build (or does nothing on a missing or empty folder), writes the
 site, and removes the list. A later `--clean` on that folder is refused,
 because it holds files but no `.baumkuchen-build`, and nothing says which
@@ -657,11 +657,15 @@ static site build.
 
 The app is a static site:
 
-- build command: `go tool baumkuchen build --config baumkuchen.yml --out dist --clean --no-manifest`
+- build command: `go tool baumkuchen build --config baumkuchen.yml --out dist --clean --no-manifest --links slash`
 - output folder: `dist`
 - error document: `404.html`
 - `base:` in `baumkuchen.yml`: empty. A custom domain and the default
   `*.ondigitalocean.app` domain are both served from the root.
+- links: the build command has `--links slash` (or set `links: slash` in
+  `baumkuchen.yml`, next to the empty `base:` line). App Platform may not map
+  `/post/<slug>` to `/post/<slug>/index.html`, and then bare links answer 404.
+  Slash is the safe choice. See "Links with a slash".
 
 The app spec:
 
@@ -670,7 +674,7 @@ The app spec:
       - name: site
         github: {repo: you/my-blog, branch: main, deploy_on_push: true}
         environment_slug: go
-        build_command: go tool baumkuchen build --config baumkuchen.yml --out dist --clean --no-manifest
+        build_command: go tool baumkuchen build --config baumkuchen.yml --out dist --clean --no-manifest --links slash
         output_dir: dist
         error_document: 404.html
 

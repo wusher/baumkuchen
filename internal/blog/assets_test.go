@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -18,7 +20,8 @@ func assetSite(t *testing.T, static fstest.MapFS, base string) *Site {
 	t.Helper()
 	tpl := os.DirFS("../..")
 	posts := t.TempDir()
-	postFile(t, posts, "one.md", "---\ndate: 2026-01-01\ntags: [a]\n---\n", "One ![p](pic.png)")
+	write(t, posts, "one.md", "---\ndate: 2026-01-01\ntags: [a]\n---\n\n# One\n\n# Sentence\n\n![p](/media/pic.png)\n")
+	write(t, posts, "pic.png", "png")
 	st := fstest.MapFS{}
 	for k, v := range static {
 		st[k] = v
@@ -98,8 +101,24 @@ func TestMediaHasNoHash(t *testing.T) {
 	site := assetSite(t, baseStatic(), "")
 	w := httptest.NewRecorder()
 	site.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/post/one", nil))
-	if strings.Contains(w.Body.String(), "/media/") && strings.Contains(w.Body.String(), "/media/pic.png?") {
-		t.Error("media carries a query")
+	out := t.TempDir()
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	pages := map[string]string{
+		"rendered post":     w.Body.String(),
+		"exported post/one": readFile(t, filepath.Join(out, "post", "one", "index.html")),
+	}
+	mediaSrc := regexp.MustCompile(`src="(/media/[^"]*)"`)
+	for name, body := range pages {
+		if !strings.Contains(body, `src="/media/pic.png"`) {
+			t.Errorf("%s lacks src=\"/media/pic.png\"", name)
+		}
+		for _, m := range mediaSrc.FindAllStringSubmatch(body, -1) {
+			if strings.Contains(m[1], "?v=") {
+				t.Errorf("%s: media carries a query: %s", name, m[1])
+			}
+		}
 	}
 }
 
@@ -136,19 +155,40 @@ func TestExportIsByteIdentical(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// the page year is the only moving part, so compare files other than that
-	filepath.Walk(dirs[0], func(p string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return err
+	var lists [2][]string
+	for i, d := range dirs {
+		err := filepath.Walk(d, func(p string, info os.FileInfo, err error) error {
+			if err != nil || info.IsDir() {
+				return err
+			}
+			rel, _ := filepath.Rel(d, p)
+			lists[i] = append(lists[i], rel)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
-		rel, _ := filepath.Rel(dirs[0], p)
-		x, _ := os.ReadFile(p)
+		sort.Strings(lists[i])
+	}
+	if !slices.Equal(lists[0], lists[1]) {
+		t.Fatalf("file lists differ:\n%v\n%v", lists[0], lists[1])
+	}
+	if !slices.Contains(lists[0], ".baumkuchen-build") {
+		t.Error("manifest .baumkuchen-build not written")
+	}
+	for _, rel := range lists[0] {
+		x, err := os.ReadFile(filepath.Join(dirs[0], rel))
+		if err != nil {
+			t.Fatal(err)
+		}
 		y, err := os.ReadFile(filepath.Join(dirs[1], rel))
-		if err != nil || !bytes.Equal(x, y) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(x, y) {
 			t.Errorf("%s differs between builds", rel)
 		}
-		return nil
-	})
+	}
 }
 
 func TestUnknownStaticNameFailsRender(t *testing.T) {

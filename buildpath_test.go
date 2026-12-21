@@ -418,3 +418,47 @@ func TestCleanWithoutNoManifestKeepsTheList(t *testing.T) {
 		t.Errorf("the list is missing: %v", err)
 	}
 }
+
+// Two builds of the same writing give the same files, byte for byte, the
+// manifest included.
+func TestTwoBuildsAreByteIdentical(t *testing.T) {
+	// arrange
+	posts := writing(t)
+	t.Chdir(t.TempDir())
+	outs := [2]string{filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b")}
+
+	// act
+	files := [2]map[string]string{}
+	for i, out := range outs {
+		if code, _, stderr := buildWith(t, "build", posts, "-o", out); code != 0 {
+			t.Fatalf("build %d: %d %s", i, code, stderr)
+		}
+		files[i] = map[string]string{}
+		err := filepath.Walk(out, func(p string, info os.FileInfo, err error) error {
+			if err != nil || info.IsDir() {
+				return err
+			}
+			b, rerr := os.ReadFile(p)
+			rel, _ := filepath.Rel(out, p)
+			files[i][rel] = string(b)
+			return rerr
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// assert
+	if _, ok := files[0][".baumkuchen-build"]; !ok {
+		t.Error("manifest missing")
+	}
+	if len(files[0]) != len(files[1]) {
+		t.Errorf("file counts differ: %d, %d", len(files[0]), len(files[1]))
+	}
+	for rel, x := range files[0] {
+		y, ok := files[1][rel]
+		if !ok || x != y {
+			t.Errorf("%s differs between builds", rel)
+		}
+	}
+}

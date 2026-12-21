@@ -196,3 +196,24 @@ func TestLoadStillRefusesMalformedYAML(t *testing.T) {
 		})
 	}
 }
+
+func TestLinksSetting(t *testing.T) {
+	if Defaults().Links != "bare" {
+		t.Error("default is not bare")
+	}
+	f, err := Load([]byte("links: slash\n"))
+	if err != nil || f.Links != "slash" {
+		t.Fatalf("load: %v %q", err, f.Links)
+	}
+	f.Set("links", "bare")
+	if f.Links != "bare" {
+		t.Error("Set did not work")
+	}
+	err = ValidLinks("slashes")
+	if err == nil || !strings.Contains(err.Error(), `"slashes"`) || !strings.Contains(err.Error(), "links") {
+		t.Errorf("error: %v", err)
+	}
+	if ValidLinks("") != nil || ValidLinks("slash") != nil {
+		t.Error("valid value refused")
+	}
+}

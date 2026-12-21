@@ -26,6 +26,10 @@ dist: dist
 # from /the-repo/; leave this empty for a custom domain or a user site.
 base: /baumkuchen
 
+# the form of the links in a built site: bare (/post/x) or slash (/post/x/).
+# Use slash on a host that does not map /post/x to /post/x/index.html.
+# links: slash
+
 # where the server listens. The loopback address is the safe first answer: it
 # is the one only this machine can reach, so the drafts are shown. The
 # program answers on any other address with the drafts held back.

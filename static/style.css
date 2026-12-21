@@ -584,6 +584,9 @@ html:not(.js) .level { position: static; opacity: 1; visibility: visible; }
    picture and its caption share one paragraph, so the paragraph is what moves,
    and the caption travels with it. */
 .level { display: flow-root; }
+/* A depth the server hides stays hidden until the script picks one; the rule
+   above would show it again. */
+.level[hidden] { display: none; }
 .level p:has(> img[src$="#left"]),
 .level p:has(> img[src$="#right"]),
 .level p:has(> img[src$="#center"]) {

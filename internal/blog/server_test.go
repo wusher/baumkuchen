@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -579,5 +580,35 @@ func TestPost_TrailingSlashParity(t *testing.T) {
 	c2, b2 := tagGet(site, "/post/open/")
 	if c1 != 200 || c2 != 200 || b1 != b2 {
 		t.Errorf("status %d/%d, same = %v", c1, c2, b1 == b2)
+	}
+}
+
+// The server hides every depth but the first, so the first paint shows one.
+func TestPageHidesAllDepthsButTheFirst(t *testing.T) {
+	// arrange
+	dir := t.TempDir()
+	write(t, dir, "deep.md",
+		"---\ndate: 2026-01-02\n---\n\n# Deep\n\n# Sentence\n\none.\n\n# Short\n\nthree.\n")
+	site := testSite(t, dir)
+	srv := httptest.NewServer(site.routes())
+	defer srv.Close()
+
+	// act
+	page := get(t, srv.URL+"/post/deep")
+
+	// assert
+	re := regexp.MustCompile(`<section class="level[^>]*>`)
+	tags := re.FindAllString(page, -1)
+	if len(tags) < 2 {
+		t.Fatalf("want two or more depths, got %d", len(tags))
+	}
+	for _, tag := range tags {
+		first := strings.Contains(tag, `data-i="0"`)
+		if first && regexp.MustCompile(`\shidden[\s>=]`).MatchString(tag) {
+			t.Errorf("the first depth is hidden: %s", tag)
+		}
+		if !first && !regexp.MustCompile(`\shidden[\s>=]`).MatchString(tag) {
+			t.Errorf("a later depth is not hidden: %s", tag)
+		}
 	}
 }

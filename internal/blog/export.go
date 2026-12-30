@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -811,11 +812,21 @@ func slashLink(value []byte) []byte {
 
 // cleanBase gives the folder a leading slash and no trailing one, so the
 // rewriting above never doubles a slash. An empty one means the site lives at
-// the root, and nothing is rewritten.
+// the root, and nothing is rewritten. Each part is escaped once, so every
+// page, feed and list shows the same published path.
 func cleanBase(base string) string {
 	base = strings.Trim(strings.TrimSpace(base), "/")
 	if base == "" {
 		return ""
 	}
-	return "/" + base
+	parts := strings.Split(base, "/")
+	for i, part := range parts {
+		// A valid escape is read first, so it is not escaped twice. A part
+		// that is not a valid escape, such as 100%, is taken as plain text.
+		if plain, err := url.PathUnescape(part); err == nil {
+			part = plain
+		}
+		parts[i] = strings.ReplaceAll(url.PathEscape(part), "&", "%26")
+	}
+	return "/" + strings.Join(parts, "/")
 }

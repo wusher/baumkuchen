@@ -251,3 +251,36 @@ func RemoveManifest(dir string) error {
 	}
 	return nil
 }
+
+// makeBuildFolder makes the folder of a file the build writes, below root.
+// Every folder between root and it is looked at with Lstat first: a link there
+// could lead out of the build, so the build is refused with the link named,
+// and nothing is written through it. The root itself may be a link.
+func makeBuildFolder(root, folder string) error {
+	rel, err := filepath.Rel(root, folder)
+	if err != nil {
+		return err
+	}
+	if rel == "." {
+		return os.MkdirAll(folder, 0o755)
+	}
+	here := root
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		here = filepath.Join(here, part)
+		info, err := os.Lstat(here)
+		if err != nil {
+			if os.IsNotExist(err) {
+				break
+			}
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a link: the build does not write through a link, "+
+				"so nothing was written there. Remove the link, or run the build with --clean", here)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a folder: the build cannot write in it", here)
+		}
+	}
+	return os.MkdirAll(folder, 0o755)
+}

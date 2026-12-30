@@ -1276,3 +1276,51 @@ func TestExportReplacesPageAssetAndMediaLinks(t *testing.T) {
 		})
 	}
 }
+
+// A folder of the build that is a link to somewhere else is never written
+// through: the export is refused, names the link, and the files outside stay.
+func TestExportDoesNotWriteThroughALinkedFolder(t *testing.T) {
+	for _, folder := range []string{"static", "media", "post/open"} {
+		t.Run(folder, func(t *testing.T) {
+			// arrange
+			site, _ := siteWithPosts(t)
+			out := t.TempDir()
+			outside := t.TempDir()
+			names := []string{"style.css", "pic.jpg", "index.html"}
+			for _, name := range names {
+				write(t, outside, name, "outside "+name)
+			}
+			link := filepath.Join(out, filepath.FromSlash(folder))
+			if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, link); err != nil {
+				t.Skip("no links here:", err)
+			}
+
+			// act
+			_, err1 := site.Export(out)
+			_, err2 := site.Export(out)
+
+			// assert
+			for _, err := range []error{err1, err2} {
+				if err == nil || !strings.Contains(err.Error(), link) {
+					t.Errorf("the export must fail and name %s, got %v", link, err)
+				}
+			}
+			entries, err := os.ReadDir(outside)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entries) != len(names) {
+				t.Errorf("the outside folder holds %d files, want %d", len(entries), len(names))
+			}
+			for _, name := range names {
+				b, err := os.ReadFile(filepath.Join(outside, name))
+				if err != nil || string(b) != "outside "+name {
+					t.Errorf("%s outside was changed: %q, %v", name, b, err)
+				}
+			}
+		})
+	}
+}

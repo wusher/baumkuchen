@@ -80,3 +80,56 @@ func TestShareImageBuiltSize(t *testing.T) {
 		t.Errorf("want the resized dimensions %d x %d", w, h)
 	}
 }
+
+func TestShareImageSkipsRawText(t *testing.T) {
+	const script = `<script>const image = '<img src="/media/hidden.png">';</script>`
+	const real = `<img src="/media/real.png" alt="Real">`
+	for _, tc := range []struct {
+		title, body, site, want, alt string
+	}{
+		{"script", script + "\n" + real, "", "real.png", "Real"},
+		{"style", `<style>p::after { content: '<img src="/media/hidden.png">'; }</style>` + "\n" + real, "", "real.png", "Real"},
+		{"fallback", script, "real.png", "real.png", ""},
+		{"none", script, "", "", ""},
+	} {
+		t.Run(tc.title, func(t *testing.T) {
+			dir := t.TempDir()
+			images := filepath.Join(dir, "images")
+			if err := os.Mkdir(images, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			pngFile(t, images, "hidden.png", 8, 8)
+			pngFile(t, images, "real.png", 16, 16)
+			write(t, dir, "one.md", "# One\n\n# Sentence\n\nA day.\n\n# Long\n\n"+tc.body+"\n")
+			s := testSite(t, dir)
+			s.origin, s.base, s.image = "https://site.test", "/blog", tc.site
+			w := httptest.NewRecorder()
+			s.routes().ServeHTTP(w, httptest.NewRequest("GET", "/post/one", nil))
+			out := t.TempDir()
+			if _, err := s.ExportWith(out, false); err != nil {
+				t.Fatal(err)
+			}
+			for mode, page := range map[string]string{
+				"preview": w.Body.String(),
+				"export":  readFile(t, filepath.Join(out, "post", "one", "index.html")),
+			} {
+				head, _, ok := strings.Cut(page, "</head>")
+				if !ok || strings.Contains(head, `content="https://site.test/blog/media/hidden.png"`) {
+					t.Errorf("%s: missing head or selected hidden.png", mode)
+				}
+				if tc.want == "" {
+					if strings.Contains(head, "og:image") || strings.Contains(head, "twitter:image") {
+						t.Errorf("%s: unexpected image tags", mode)
+					}
+					continue
+				}
+				if !strings.Contains(head, `property="og:image" content="https://site.test/blog/media/`+tc.want+`"`) {
+					t.Errorf("%s: want %s", mode, tc.want)
+				}
+				if tc.alt != "" && !strings.Contains(head, `property="og:image:alt" content="`+tc.alt+`"`) {
+					t.Errorf("%s: want alt %q", mode, tc.alt)
+				}
+			}
+		})
+	}
+}

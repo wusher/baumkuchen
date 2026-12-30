@@ -61,6 +61,11 @@ func optimizeImageBytes(data []byte, to string) (int64, int64, error) {
 // An animated PNG is left alone: decoding it keeps only the first frame, so
 // writing it again would throw the animation away.
 func shrinkBytes(data []byte) ([]byte, error) {
+	// GIF and WebP are registered for share picture sizes. Avoid decoding
+	// their pixels when the build can only copy them.
+	if bytes.HasPrefix(data, []byte("GIF8")) || bytes.HasPrefix(data, []byte("RIFF")) {
+		return nil, errors.New("the build copies GIF and WebP pictures as they are")
+	}
 	if isAnimatedPNG(data) {
 		return nil, errors.New("an animated PNG is copied as it is, so its frames are kept")
 	}

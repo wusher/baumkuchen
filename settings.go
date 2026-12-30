@@ -218,6 +218,9 @@ description: "` + blog.DefaultDescription + `"
 # the picture the browser shows on the tab
 favicon:
 
+# the picture in images/ to share with a link when url is set
+# image: cover.jpg
+
 # the folder the markdown is read from
 posts: posts
 

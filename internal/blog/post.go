@@ -34,6 +34,7 @@ type Post struct {
 	Title     string
 	Date      time.Time
 	Tag       string
+	Image     string
 	Levels    []Level
 	Published bool
 	Missing   []string

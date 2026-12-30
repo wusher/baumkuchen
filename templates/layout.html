@@ -51,7 +51,19 @@
 {{else -}}
 <meta property="og:type" content="website">
 {{end -}}
+{{with .ShareImage -}}
+<meta property="og:image" content="{{.URL}}">
+{{with .Alt -}}
+<meta property="og:image:alt" content="{{.}}">
+{{end -}}
+{{if and .Width .Height -}}
+<meta property="og:image:width" content="{{.Width}}">
+<meta property="og:image:height" content="{{.Height}}">
+{{end -}}
+<meta name="twitter:card" content="summary_large_image">
+{{else -}}
 <meta name="twitter:card" content="summary">
+{{end -}}
 <link rel="preload" href="{{.Static "fonts/literata.woff2"}}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{.Static "fonts/jost.woff2"}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{.Static "style.css"}}">

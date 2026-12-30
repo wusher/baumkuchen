@@ -309,6 +309,7 @@ func parsePost(src content.Source, file string) (*Post, error) {
 	p := &Post{
 		Slug:   strings.TrimSuffix(path.Base(file), path.Ext(file)),
 		Tag:    meta["tag"],
+		Image:  meta["image"],
 		File:   file,
 		Draft:  truthy(meta["draft"]),
 		Pinned: truthy(meta["pinned"]),

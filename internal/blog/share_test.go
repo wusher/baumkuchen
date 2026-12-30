@@ -1,0 +1,79 @@
+package blog
+
+import (
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestShareImageOrder(t *testing.T) {
+	const svg = "![drawing](/media/map.svg)"
+	const pictures = svg + " ![A & B](/media/first%20one.png?v=2#left) ![Last](/media/last.webp)"
+	for _, tc := range []struct {
+		title, front, body, site, want, alt string
+	}{
+		{"front matter", "last.webp", pictures, "site.gif", "last.webp", "Last"},
+		{"front matter alone", "other.jpeg", pictures, "site.gif", "other.jpeg", ""},
+		{"first picture", "", "[link](/media/other.jpeg) ![away](https://away.org/a.jpg) " + pictures, "site.gif", "first%20one.png", "A &amp; B"},
+		{"site", "", svg, "site.gif", "site.gif", ""},
+		{"none", "", svg, "", "", ""},
+		{"no origin", "last.webp", pictures, "site.gif", "", ""},
+		{"remote", "https://away.org/a.jpg", "", "", "", ""},
+	} {
+		t.Run(tc.title, func(t *testing.T) {
+			dir := t.TempDir()
+			images := filepath.Join(dir, "images")
+			if err := os.Mkdir(images, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"map.svg", "first one.png", "last.webp", "other.jpeg", "site.gif"} {
+				write(t, images, name, "picture")
+			}
+			write(t, dir, "one.md", "---\nimage: "+tc.front+"\n---\n# One\n\n# Sentence\n\n"+tc.body+"\n")
+			s := testSite(t, dir)
+			s.image, s.base, s.links = tc.site, "/blog", LinksSlash
+			if tc.title != "no origin" {
+				s.origin = "https://example.org"
+			}
+			w := httptest.NewRecorder()
+			s.routes().ServeHTTP(w, httptest.NewRequest("GET", "/post/one", nil))
+			page := w.Body.String()
+			card := "summary"
+			if tc.want != "" {
+				card = "summary_large_image"
+				if !strings.Contains(page, `property="og:image" content="https://example.org/blog/media/`+tc.want+`"`) {
+					t.Errorf("wrong picture in %s", page)
+				}
+			} else if strings.Contains(page, "og:image") {
+				t.Error("unexpected picture")
+			}
+			if !strings.Contains(page, `name="twitter:card" content="`+card+`"`) {
+				t.Errorf("want card %s", card)
+			}
+			if strings.Contains(page, "og:image:alt") != (tc.alt != "") || tc.alt != "" && !strings.Contains(page, `property="og:image:alt" content="`+tc.alt+`"`) {
+				t.Errorf("want alt %q", tc.alt)
+			}
+		})
+	}
+}
+
+func TestShareImageBuiltSize(t *testing.T) {
+	s, dir := siteWithPosts(t)
+	jpegFile(t, filepath.Join(dir, "images"), "wide.jpg", 2400, 600, 95)
+	s.origin, s.image = "https://example.org", "wide.jpg"
+	out := t.TempDir()
+	if _, err := s.ExportWith(out, false); err != nil {
+		t.Fatal(err)
+	}
+	w, h := bounds(t, filepath.Join(out, "media", "wide.jpg"))
+	page, err := os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w >= 2400 || !strings.Contains(string(page), fmt.Sprintf(`property="og:image:width" content="%d"`, w)) || !strings.Contains(string(page), fmt.Sprintf(`property="og:image:height" content="%d"`, h)) {
+		t.Errorf("want the resized dimensions %d x %d", w, h)
+	}
+}

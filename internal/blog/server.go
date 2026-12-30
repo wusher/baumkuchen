@@ -265,6 +265,7 @@ type pageData struct {
 	// Description is the text of the description meta tag.
 	Description string
 	NoIndex     bool
+	HasFeed     bool
 	Favicon     string
 	Year        int
 	// assets is set by renderTo; the Static method reads it.
@@ -351,20 +352,24 @@ func (s *Site) routes() http.Handler {
 		pages, err := s.sitemapPages()
 		_, _ = w.Write(s.robotsText(err == nil && pages != nil))
 	})
-	mux.HandleFunc("/sitemap.xml", func(w http.ResponseWriter, _ *http.Request) {
-		s.reload()
-		body, err := s.sitemap()
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
+	serveXML := func(contentType string, generate func() ([]byte, error)) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			s.reload()
+			body, err := generate()
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			if body == nil {
+				s.notFound(w)
+				return
+			}
+			w.Header().Set("Content-Type", contentType+"; charset=utf-8")
+			_, _ = w.Write(body)
 		}
-		if body == nil {
-			s.notFound(w)
-			return
-		}
-		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-		_, _ = w.Write(body)
-	})
+	}
+	mux.HandleFunc("/sitemap.xml", serveXML("application/xml", s.sitemap))
+	mux.HandleFunc("/feed.xml", serveXML("application/atom+xml", s.feed))
 	mux.HandleFunc("/static/style.css", s.serveStylesheet)
 	mux.Handle("/static/", filesOnly(s.static))
 	mux.Handle("/media/", http.StripPrefix("/media/",
@@ -556,6 +561,7 @@ func filesVersion(files fs.FS, pattern string) (string, error) {
 func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 	data.Year = time.Now().Year()
 	data.Site = s.title
+	data.HasFeed = s.origin != ""
 	if data.Path != "" {
 		// Even on the local server, name the page as it will be published.
 		data.Canonical = s.AbsoluteURL(data.Path)

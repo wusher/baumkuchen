@@ -28,7 +28,8 @@
 </script>
 <title>{{if eq .Title .Site}}{{.Site}}{{else}}{{.Title}} · {{.Site}}{{end}}</title>
 <meta name="description" content="{{.Description}}">
-{{with .Author -}}
+{{if .HasFeed}}<link rel="alternate" type="application/atom+xml" title="{{.Site}}" href="/feed.xml">
+{{end}}{{with .Author -}}
 <meta name="author" content="{{.}}">
 {{end -}}
 {{if .NoIndex}}<meta name="robots" content="noindex, nofollow">

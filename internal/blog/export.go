@@ -20,7 +20,7 @@ import (
 // to the folder; with links set to slash the links end with a slash, for a
 // host that does not. The folder is made if it is not there, and a file that is
 // already there is written over. Removing an old build stays a separate,
-// deliberate step, except for a stale sitemap and the pages of posts
+// deliberate step, except for a stale sitemap or feed and the pages of posts
 // that are drafts now, because those pages would still be served.
 //
 // A tag page is written to dir/tag/<tag>/index.html for each distinct,
@@ -43,6 +43,10 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		return 0, err
 	}
 	sitemap, err := s.sitemap()
+	if err != nil {
+		return 0, err
+	}
+	feed, err := s.feed()
 	if err != nil {
 		return 0, err
 	}
@@ -90,20 +94,26 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		pageData{Title: "Not here"}); err != nil {
 		return n, err
 	}
-	if sitemap != nil {
-		path := filepath.Join(dir, "sitemap.xml")
-		if err := os.WriteFile(path, sitemap, 0o644); err != nil {
-			return n, err
+	writeXML := func(name string, body []byte) error {
+		if body == nil {
+			return s.removeStaleFile(dir, name)
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, body, 0o644); err != nil {
+			return err
 		}
 		note(path)
 		n++
-	} else {
-		if s.origin == "" {
-			s.say("no url set, skipping sitemap.xml")
-		}
-		if err := s.removeStaleSitemap(dir); err != nil {
-			return n, err
-		}
+		return nil
+	}
+	if s.origin == "" {
+		s.say("no url set, skipping sitemap.xml")
+	}
+	if err := writeXML("sitemap.xml", sitemap); err != nil {
+		return n, err
+	}
+	if err := writeXML("feed.xml", feed); err != nil {
+		return n, err
 	}
 	robots := filepath.Join(dir, "robots.txt")
 	if err := os.WriteFile(robots, s.robotsText(sitemap != nil), 0o644); err != nil {
@@ -259,8 +269,7 @@ func exportTags(posts []*Post, warnf func(string, ...any)) []string {
 	return tags
 }
 
-func (s *Site) removeStaleSitemap(dir string) error {
-	const name = "sitemap.xml"
+func (s *Site) removeStaleFile(dir, name string) error {
 	path := filepath.Join(dir, name)
 	if _, err := os.Lstat(path); err != nil {
 		if os.IsNotExist(err) {
@@ -451,6 +460,12 @@ func withLinks(page []byte, base string, slash bool) []byte {
 	if base == "" && !slash {
 		return page
 	}
+	return rewriteLinks(page, slash, func(value []byte) []byte {
+		return rebase(value, base)
+	})
+}
+
+func rewriteLinks(page []byte, slash bool, rewrite func([]byte) []byte) []byte {
 	var out bytes.Buffer
 	out.Grow(len(page) + 64)
 	i := 0
@@ -472,7 +487,7 @@ func withLinks(page []byte, base string, slash bool) []byte {
 			out.Write(page[lt:i])
 		case len(rest) > 1 && isLetter(rest[1]):
 			var name string
-			i, name = rewriteTag(&out, page, i, base, slash)
+			i, name = rewriteTag(&out, page, i, slash, rewrite)
 			// the text inside these is not markup: leave it exactly as it is
 			switch name {
 			case "script", "style", "textarea", "title":
@@ -523,9 +538,9 @@ func isSpace(c byte) bool {
 }
 
 // rewriteTag copies the start tag that begins at page[i] into out, with the
-// folder put in front of a root link in href or src. It gives the index just
-// after the tag and the tag's name in lower case.
-func rewriteTag(out *bytes.Buffer, page []byte, i int, base string, slash bool) (int, string) {
+// href and src values rewritten. It gives the index just after the tag and
+// the tag's name in lower case.
+func rewriteTag(out *bytes.Buffer, page []byte, i int, slash bool, rewrite func([]byte) []byte) (int, string) {
 	start := i
 	i++ // the <
 	for i < len(page) && !isSpace(page[i]) && page[i] != '/' && page[i] != '>' {
@@ -598,7 +613,7 @@ func rewriteTag(out *bytes.Buffer, page []byte, i int, base string, slash bool) 
 			if slash && attr == "href" {
 				value = slashLink(value)
 			}
-			out.Write(rebase(value, base))
+			out.Write(rewrite(value))
 		} else {
 			out.Write(value)
 		}

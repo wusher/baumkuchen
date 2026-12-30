@@ -441,6 +441,12 @@ func TestCleanBase(t *testing.T) {
 		" /blog/ ":     "/blog",
 		"/":            "",
 		"":             "",
+		"my notes":     "/my%20notes",
+		"/café/":       "/caf%C3%A9",
+		"100%":         "/100%25",
+		"/my%20notes/": "/my%20notes",
+		"/a b/c%2Fd":   "/a%20b/c%2Fd",
+		"/a&b":         "/a%26b",
 	}
 
 	for in, want := range cases {
@@ -1032,5 +1038,44 @@ func TestExportLLMS(t *testing.T) {
 	body := readFile(t, path)
 	if !strings.Contains(body, "[Open](https://example.org/post/open)") || strings.Contains(body, "Hidden") {
 		t.Errorf("unexpected llms.txt with drafts enabled:\n%s", body)
+	}
+}
+
+// A folder with a space, a letter outside ASCII or a bare percent sign is
+// escaped once, so the export works and every consumer reads the same address.
+func TestExportEscapesBaseOnce(t *testing.T) {
+	cases := map[string]string{
+		"/my notes": "/my%20notes", "/café": "/caf%C3%A9",
+		"/100%": "/100%25", "/my%20notes": "/my%20notes",
+	}
+	for base, folder := range cases {
+		for _, links := range []string{LinksBare, LinksSlash} {
+			dir := t.TempDir()
+			write(t, dir, "one.md", "---\ndate: 2026-01-01\n---\n\n# One\n\n# Sentence\n\nHi.\n")
+			root := os.DirFS("../..")
+			site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root,
+				Base: base, URL: "https://site.test", Links: links, LLMS: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := t.TempDir()
+			if _, err := site.Export(out); err != nil {
+				t.Fatalf("base %q: %v", base, err)
+			}
+			tail := "/post/one"
+			if links == LinksSlash {
+				tail += "/"
+			}
+			want := "https://site.test" + folder + tail
+			for _, f := range []string{"llms.txt", "sitemap.xml", "feed.xml", "post/one/index.html"} {
+				got := readFile(t, filepath.Join(out, f))
+				if !strings.Contains(got, want) {
+					t.Errorf("base %q: %s lacks %s", base, f, want)
+				}
+				if strings.Contains(got, "%2520") || strings.Contains(got, "%25C3") {
+					t.Errorf("base %q: %s is escaped twice", base, f)
+				}
+			}
+		}
 	}
 }

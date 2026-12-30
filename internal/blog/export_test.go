@@ -352,7 +352,7 @@ func TestBasePathAuthorHTML(t *testing.T) {
 		`href="//cdn.example.com/p"`, `href='//cdn.example.com/q'`,
 		`href=//cdn.example.com/r`, `href="/\\evil.example.com"`,
 		`href="https://example.com/s"`, `href="rel/ative"`,
-		`data-src="/lazy.png"`, `href="/demo/t"`,
+		`data-src="/demo/lazy.png"`, `href="/demo/t"`,
 		`title="see href=&quot;/x&quot;"`,
 		`write href="/text" or src='/text2' in a link`,
 		`&lt;a href="/code"&gt;`, `<!-- <a href="/comment"> -->`,

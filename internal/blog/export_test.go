@@ -2,6 +2,7 @@ package blog
 
 import (
 	"github.com/wusher/baumkuchen/internal/content"
+	"html"
 	"html/template"
 	"io"
 	"io/fs"
@@ -367,6 +368,26 @@ func TestBasePathAuthorHTML(t *testing.T) {
 	}
 	if again := string(withBase([]byte(got), "")); again != got {
 		t.Error("with no folder given, the page must come back as it was")
+	}
+}
+
+func TestReviewMediaEntities(t *testing.T) {
+	in := `<img srcset="/media/a.jpg 1x,&#32;/media/b.jpg 2x" data-src="&#47;media/c.jpg"><video poster="/&#47;cdn.example/p.jpg"></video>`
+	want := `<img srcset="/blog/media/a.jpg 1x, /blog/media/b.jpg 2x" data-src="/blog/media/c.jpg"><video poster="//cdn.example/p.jpg"></video>`
+	if got := html.UnescapeString(string(withLinks([]byte(in), "/blog", false))); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+
+	in += `<img srcset='/first&comma;&#32;&sol;a?x=1&amp;y=2 1x&comma;&Tab;&#x2f;b 2x' src="/&bsol;cdn.example/a"><video poster=&#32;&sol;p></video>`
+	raw := `<img srcset="/blog/media/a.jpg 1x,&#32;/blog/media/b.jpg 2x" data-src="/blog&#47;media/c.jpg"><video poster="/&#47;cdn.example/p.jpg"></video>` +
+		`<img srcset='/blog/first&comma;&#32;/blog&sol;a?x=1&amp;y=2 1x&comma;&Tab;/blog&#x2f;b 2x' src="/&bsol;cdn.example/a"><video poster=&#32;/blog&sol;p></video>`
+	for _, slash := range []bool{false, true} {
+		if got := string(withLinks([]byte(in), "/blog", slash)); got != raw {
+			t.Errorf("slash %t: got %s, want %s", slash, got, raw)
+		}
+		if got := string(withLinks([]byte(in), "", slash)); got != in {
+			t.Errorf("slash %t: empty base changed markup to %s", slash, got)
+		}
 	}
 }
 

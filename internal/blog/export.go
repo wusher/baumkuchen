@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"html"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -487,6 +489,9 @@ func withLinks(page []byte, base string, slash bool) []byte {
 		return page
 	}
 	return rewriteLinks(page, slash, func(attr string, value []byte) []byte {
+		if base == "" {
+			return value
+		}
 		if attr == "srcset" {
 			return rewriteSrcset(value, func(url []byte) []byte {
 				return rebase(url, base)
@@ -655,17 +660,38 @@ func rewriteTag(out *bytes.Buffer, page []byte, i int, slash bool, rewrite func(
 	return i, name
 }
 
+var attributeRef = regexp.MustCompile(`^&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[a-zA-Z][a-zA-Z0-9]*;)`)
+
+// attributeByte reads an ASCII character and its width in the original HTML.
+// Only ASCII can separate candidates or mark a root or another host.
+func attributeByte(value []byte) (byte, int) {
+	if len(value) == 0 {
+		return 0, 0
+	}
+	if value[0] == '&' {
+		if ref := attributeRef.Find(value); ref != nil {
+			if decoded := html.UnescapeString(string(ref)); len(decoded) == 1 {
+				return decoded[0], len(ref)
+			}
+		}
+	}
+	return value[0], 1
+}
+
 // rebase puts the folder in front of a link that starts at the root. A
 // browser ignores the spaces before a link, so they are kept and skipped.
 func rebase(value []byte, base string) []byte {
 	off := 0
-	for off < len(value) && isSpace(value[off]) {
-		off++
+	c, width := attributeByte(value)
+	for isSpace(c) {
+		off += width
+		c, width = attributeByte(value[off:])
 	}
-	if off >= len(value) || value[off] != '/' {
+	if c != '/' {
 		return value
 	}
-	if off+1 < len(value) && (value[off+1] == '/' || value[off+1] == '\\') {
+	second, _ := attributeByte(value[off+width:])
+	if second == '/' || second == '\\' {
 		return value // another host
 	}
 	out := make([]byte, 0, len(value)+len(base))

@@ -650,9 +650,11 @@ A flag beats the file:
     ./build/baumkuchen build ~/blog --base /blog -o out
 
 Leave `base` empty for a custom domain or a user site, both of which are
-served from the root. Only `href="/…"` and `src="/…"` are touched, so an
-address with a scheme, or one that starts `//`, is left alone. The running
-server ignores `base` altogether: the live site always answers at the root.
+served from the root. The build adds the folder to addresses that start
+with a single `/` in `href`, `src`, `poster`, `data-src` and each candidate in
+`srcset`. It leaves relative addresses, addresses with a scheme and those
+that start with `//` alone. The running server ignores `base` and always
+answers at the root.
 
 ### Links with a slash
 

@@ -99,27 +99,39 @@ func (s *Site) feed() ([]byte, error) {
 // A comma inside a URL (as in a data URL) belongs to it.
 func rewriteSrcset(value []byte, rewrite func([]byte) []byte) []byte {
 	var out bytes.Buffer
+	copied := 0
 	for i := 0; i < len(value); {
-		if isSpace(value[i]) || value[i] == ',' {
-			out.WriteByte(value[i])
-			i++
+		c, width := attributeByte(value[i:])
+		if isSpace(c) || c == ',' {
+			i += width
 			continue
 		}
-		start := i
-		for i < len(value) && !isSpace(value[i]) {
-			i++
+		start, end := i, i
+		for i < len(value) {
+			c, width = attributeByte(value[i:])
+			if isSpace(c) {
+				break
+			}
+			i += width
+			if c != ',' {
+				end = i
+			}
 		}
-		url := bytes.TrimRight(value[start:i], ",")
-		out.Write(rewrite(url))
-		if end := start + len(url); end < i {
-			out.Write(value[end:i])
-			continue
+		out.Write(value[copied:start])
+		out.Write(rewrite(value[start:end]))
+		copied = end
+		if end < i {
+			continue // a trailing comma ended this candidate
 		}
-		// Copy the descriptor up to the next candidate.
-		for i < len(value) && value[i] != ',' {
-			out.WriteByte(value[i])
-			i++
+		// Skip the descriptor up to the next candidate.
+		for i < len(value) {
+			c, width = attributeByte(value[i:])
+			i += width
+			if c == ',' {
+				break
+			}
 		}
 	}
+	out.Write(value[copied:])
 	return out.Bytes()
 }

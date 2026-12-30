@@ -247,8 +247,9 @@ type pageData struct {
 	Title string
 	Post  *Post
 	// Path is the escaped root path. A missing page has no address.
-	Path      string
-	Canonical string
+	Path       string
+	Canonical  string
+	Structured template.JS
 	// Pinned holds the pages that sit above the posts; Posts holds the rest.
 	// The index puts a line between the two.
 	Pinned []*Post
@@ -569,6 +570,11 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 		if d := data.Post.Description(); d != "" {
 			data.Description = d
 		}
+	}
+	var err error
+	data.Structured, err = data.structuredData(name)
+	if err != nil {
+		return err
 	}
 	if s.favicon.name != "" {
 		data.Favicon = "/" + s.favicon.name + "?v=" + assetHash(s.favicon.data)

@@ -271,6 +271,9 @@ address on every page except the 404 page. With `url: https://example.com`,
 `base: /blog` and `links: slash`, both the local server and the build give
 `https://example.com/blog/post/x/` for every depth of the post.
 
+With `url` set, the index and posts include [schema.org](https://schema.org/)
+data in JSON-LD. Set `author` to name the author of the posts.
+
 ### Where the settings come from
 
 The first one that is there wins, and the order is this:

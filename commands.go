@@ -636,8 +636,8 @@ func (w *work) bundle() error {
 	if err := blog.ValidURL(set.file.URL); err != nil {
 		return err
 	}
-	if set.file.LLMS && set.file.URL == "" {
-		return errors.New("bundle: llms: true requires url, such as https://example.com")
+	if err := blog.ValidLLMS(set.file.URL, set.file.LLMS); err != nil {
+		return fmt.Errorf("bundle: %w", err)
 	}
 	folder, cleanup, err := w.bundleFolder(set)
 	if err != nil {

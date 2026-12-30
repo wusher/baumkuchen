@@ -1200,7 +1200,17 @@ func TestExportEscapesBaseOnce(t *testing.T) {
 }
 
 func TestSlashLink_CharacterReferences(t *testing.T) {
+	if c, width := attributeByte([]byte("&amp#x")); c != '&' || width != 4 {
+		t.Errorf("attributeByte(&amp#x) = %q, %d, want '&', 4", c, width)
+	}
 	for in, want := range map[string]string{
+		"/post/a&copy=2#x":            "/post/a&copy=2/#x",
+		"/post/a&copy2#x":             "/post/a&copy2/#x",
+		"/post/a&notit;#x":            "/post/a&notit;/#x",
+		"/post/a&amp#x":               "/post/a&amp/#x",
+		"/post/a&#35part":             "/post/a/&#35part",
+		"/post/a&#x2F;b":              "/post/a&#x2F;b",
+		"/post/a&eacute;#x":           "/post/a&eacute;/#x",
 		"/post/other#here":            "/post/other/#here",
 		"/post/other&#35;here":        "/post/other/&#35;here",
 		"/post/other&#x23;here":       "/post/other/&#x23;here",

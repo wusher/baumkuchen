@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"html"
 	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -729,30 +727,6 @@ func rewriteTag(out *bytes.Buffer, page []byte, i int, slash bool, rewrite func(
 		i = next
 	}
 	return i, name
-}
-
-var attributeRef = regexp.MustCompile(`^&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[a-zA-Z][a-zA-Z0-9]*;)`)
-
-// attributeByte reads an ASCII character and its width in the original HTML.
-// Only ASCII can separate candidates or mark a root or another host.
-func attributeByte(value []byte) (byte, int) {
-	if len(value) == 0 {
-		return 0, 0
-	}
-	if value[0] == '&' {
-		if ref := attributeRef.Find(value); ref != nil {
-			entity := string(ref)
-			// Go needs a semicolon to decode a short reference like &#9.
-			// Keep the original width when stepping through the HTML.
-			if ref[len(ref)-1] != ';' {
-				entity += ";"
-			}
-			if decoded := html.UnescapeString(entity); len(decoded) == 1 {
-				return decoded[0], len(ref)
-			}
-		}
-	}
-	return value[0], 1
 }
 
 // rebase puts the folder in front of a link that starts at the root. A

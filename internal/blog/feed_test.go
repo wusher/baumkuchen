@@ -233,3 +233,41 @@ func TestAtomFeedQueryLooksLikeEntity(t *testing.T) {
 		t.Errorf("decoded a reference in %s", got)
 	}
 }
+
+func TestAtomFeedAttributeReferences(t *testing.T) {
+	for _, tc := range []struct{ raw, escaped string }{
+		{"&copy=2", "&amp;copy=2"},
+		{"&copy2", "&amp;copy2"},
+		{"&notit;", "&amp;notit;"},
+		{"&notify;", "&amp;notify;"},
+		{"&copyright;", "&amp;copyright;"},
+		{"&amp;", "&amp;"},
+		{"&amp", "&amp;"},
+		{"&#35part", "#part"},
+		{"&#x2F;", "/"},
+		{"&eacute;", "é"},
+		{"&copy", "©"},
+		{"&notin;", "∉"},
+	} {
+		t.Run(tc.raw, func(t *testing.T) {
+			dir := t.TempDir()
+			link := `<a href="/s?q=` + tc.raw + `">n</a>`
+			write(t, dir, "story.md", "---\ndate: 2025-01-21\n---\n# Story\n\n# Sentence\n\nA day.\n\n# Long\n\n"+link+"\n")
+			s := testSite(t, dir)
+			s.origin, s.base = "https://site.test", "/blog"
+			body, err := s.feed()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var feed atomFeed
+			if err := xml.Unmarshal(body, &feed); err != nil {
+				t.Fatal(err)
+			}
+			got := feed.Entries[0].Content.HTML
+			want := `href="https://site.test/blog/s?q=` + tc.escaped + `"`
+			if !strings.Contains(got, want) || strings.Contains(got, "¬") {
+				t.Errorf("want %s in %s", want, got)
+			}
+		})
+	}
+}

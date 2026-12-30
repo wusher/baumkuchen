@@ -670,7 +670,13 @@ func attributeByte(value []byte) (byte, int) {
 	}
 	if value[0] == '&' {
 		if ref := attributeRef.Find(value); ref != nil {
-			if decoded := html.UnescapeString(string(ref)); len(decoded) == 1 {
+			entity := string(ref)
+			// Go needs a semicolon to decode a short reference like &#9.
+			// Keep the original width when stepping through the HTML.
+			if ref[len(ref)-1] != ';' {
+				entity += ";"
+			}
+			if decoded := html.UnescapeString(entity); len(decoded) == 1 {
 				return decoded[0], len(ref)
 			}
 		}

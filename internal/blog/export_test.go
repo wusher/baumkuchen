@@ -413,6 +413,24 @@ func TestReviewNetworkPoster(t *testing.T) {
 	}
 }
 
+func TestReviewNumericTab(t *testing.T) {
+	for _, slash := range []bool{false, true} {
+		for _, in := range []string{
+			`<video poster="&#47;&#9/cdn.example/p.jpg"></video>`,
+			`<video poster="&#47;&#9\cdn.example/p.jpg"></video>`,
+		} {
+			if got := string(withLinks([]byte(in), "/blog", slash)); got != in {
+				t.Errorf("slash=%v got %s want %s", slash, got, in)
+			}
+		}
+		in := `<img data-src="&#9/local.jpg" srcset="/a.jpg,&#9/b.jpg 2x,&#9/c.jpg 3x">`
+		want := `<img data-src="&#9/blog/local.jpg" srcset="/blog/a.jpg,&#9/blog/b.jpg 2x,&#9/blog/c.jpg 3x">`
+		if got := string(withLinks([]byte(in), "/blog", slash)); got != want {
+			t.Errorf("slash=%v got %s want %s", slash, got, want)
+		}
+	}
+}
+
 // The folder is tidied, whatever shape it arrives in.
 func TestCleanBase(t *testing.T) {
 	// arrange

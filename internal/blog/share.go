@@ -1,7 +1,6 @@
 package blog
 
 import (
-	"html"
 	"image"
 	_ "image/gif"
 	"io/fs"
@@ -10,6 +9,7 @@ import (
 	"strings"
 
 	_ "golang.org/x/image/webp"
+	"golang.org/x/net/html"
 )
 
 type shareImage struct {
@@ -37,19 +37,24 @@ func (s *Site) hasImage(name string) bool {
 // A picture named in the front matter can still have alt text in the post.
 func (s *Site) postImage(p *Post) (string, string) {
 	for _, level := range p.Levels {
-		body := markupComment.ReplaceAllString(string(level.HTML), "")
-		for _, tag := range markupTag.FindAllString(body, -1) {
-			if len(tag) < 5 || !strings.EqualFold(tag[:4], "<img") || !isSpace(tag[4]) {
+		z := html.NewTokenizer(strings.NewReader(string(level.HTML)))
+		for kind := z.Next(); kind != html.ErrorToken; kind = z.Next() {
+			if kind != html.StartTagToken && kind != html.SelfClosingTagToken {
+				continue
+			}
+			tag, more := z.TagName()
+			if string(tag) != "img" {
 				continue
 			}
 			var src, alt string
-			for _, m := range markupAttr.FindAllStringSubmatch(tag, -1) {
-				value := html.UnescapeString(m[2] + m[3] + m[4])
-				switch strings.ToLower(m[1]) {
+			for more {
+				key, value, next := z.TagAttr()
+				more = next
+				switch string(key) {
 				case "src":
-					src = strings.TrimSpace(value)
+					src = strings.TrimSpace(string(value))
 				case "alt":
-					alt = value
+					alt = string(value)
 				}
 			}
 			ref, local := strings.CutPrefix(src, "/media/")

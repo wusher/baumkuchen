@@ -110,6 +110,8 @@ type Site struct {
 	description string
 	image       string
 	favicon     favicon
+	touchIcon   favicon
+	webmanifest []byte
 	liveReload  bool
 	devFiles    bool
 	hideDrafts  bool
@@ -175,6 +177,10 @@ func New(cfg Config) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
+	touch, err := ReadTouchIcon(src)
+	if err != nil {
+		return nil, err
+	}
 	pages, err := buildPages(cfg.Templates)
 	if err != nil {
 		return nil, fmt.Errorf("read templates: %w", err)
@@ -219,6 +225,13 @@ func New(cfg Config) (*Site, error) {
 		warn:            cfg.Warn,
 		templateVersion: templateVersion,
 		templateSeen:    templateVersion,
+	}
+	if touch != nil {
+		s.touchIcon = favicon{name: touchIconName, mediaType: "image/png", data: touch}
+	}
+	s.webmanifest, err = s.makeWebmanifest()
+	if err != nil {
+		return nil, err
 	}
 	s.store.warn = cfg.Warn
 	if err = s.store.Refresh(); err != nil {
@@ -274,6 +287,7 @@ type pageData struct {
 	NoIndex     bool
 	HasFeed     bool
 	Favicon     string
+	TouchIcon   string
 	Year        int
 	// assets is set by renderTo; the Static method reads it.
 	assets *assetTable
@@ -381,9 +395,15 @@ func (s *Site) routes() http.Handler {
 	mux.Handle("/static/", filesOnly(s.static))
 	mux.Handle("/media/", http.StripPrefix("/media/",
 		filesOnly(s.media)))
-	if s.favicon.name != "" {
-		mux.HandleFunc("/"+s.favicon.name, s.favicon.serve)
+	for _, icon := range []favicon{s.favicon, s.touchIcon} {
+		if icon.name != "" {
+			mux.HandleFunc("/"+icon.name, icon.serve)
+		}
 	}
+	mux.HandleFunc("/"+webmanifestName, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/manifest+json")
+		_, _ = w.Write(s.webmanifest)
+	})
 	if s.liveReload {
 		mux.HandleFunc("/__baumkuchen_reload", s.handleLiveReload)
 	}
@@ -575,6 +595,9 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 	}
 	if s.origin != "" {
 		data.ShareImage = s.shareImage(data.Post, data.builtMedia)
+	}
+	if s.touchIcon.name != "" {
+		data.TouchIcon = "/" + s.touchIcon.name
 	}
 	data.Heading = s.heading
 	data.Lang = s.lang

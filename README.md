@@ -235,9 +235,17 @@ so the file can be short, or missing altogether.
     favicon: ./my-icon.png # a local icon file; omit for favicon.svg in the posts
     posts: posts           # where the markdown is read from
     dist:  dist            # where the built site is written
+    url: https://example.com  # the public address without the folder
     base:  /baumkuchen     # the folder it is published in; empty for the root
     links: bare            # bare (/post/x) or slash (/post/x/)
     addr:  127.0.0.1:8080  # where the server listens
+
+Leave `url` empty (the default) to skip tags and files that need absolute
+addresses. Set it to an HTTP or HTTPS origin with no user details, path,
+query or fragment. A final slash is optional. Put the folder in `base`.
+With `url: https://example.com`, `base: /blog` and `links: slash`, a built
+post has the address `https://example.com/blog/post/x/`. The running server
+uses `https://example.com/post/x`. Both `build` and `serve` take `--url`.
 
 A flag beats the file, and only a flag you actually gave:
 

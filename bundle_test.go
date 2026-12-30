@@ -465,3 +465,70 @@ func TestUndatedPostsKeepTheirFileTimeInsideTheBundle(t *testing.T) {
 		}
 	}
 }
+
+func TestBundledAbsoluteURLs(t *testing.T) {
+	t.Setenv("BAUMKUCHEN_POSTS", "")
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, settingsName), "url: https://example.com/\nbase: blog/\nlinks: slash\n")
+	write(t, filepath.Join(dir, "x.md"), "# X\n\n# Sentence\n\nA line.\n")
+	out := filepath.Join(t.TempDir(), "bundle")
+	var stderr bytes.Buffer
+	if run([]string{"bundle", dir, "-o", out}, io.Discard, &stderr) != 0 {
+		t.Fatal(stderr.String())
+	}
+	files, ok, err := bundle.Open(out)
+	if err != nil || !ok {
+		t.Fatalf("open bundle: ok=%v, err=%v", ok, err)
+	}
+	for _, c := range []struct {
+		args       []string
+		path, want string
+	}{
+		{[]string{"build"}, "/", "https://example.com/blog/"},
+		{[]string{"build"}, blog.PostPath("x"), "https://example.com/blog/post/x/"},
+		{[]string{"build"}, blog.PostPath("a #?é"), "https://example.com/blog/post/a%20%23%3F%C3%A9/"},
+		{[]string{"build"}, blog.TagPath("a/b"), "https://example.com/blog/tag/a%2Fb/"},
+		{[]string{"build"}, "/media/x", "https://example.com/blog/media/x"},
+		{[]string{"build", "--links", "bare"}, "/post/x", "https://example.com/blog/post/x"},
+		{[]string{"serve"}, "/post/x", "https://example.com/post/x"},
+		{[]string{"serve", "--url", "http://localhost:8080/"}, "/post/x", "http://localhost:8080/post/x"},
+		{[]string{"build", "--url", "https://other.example"}, "/post/x", "https://other.example/blog/post/x/"},
+		{[]string{"build", "--url="}, "/post/x", ""},
+	} {
+		cmd, err := readArgs(c.args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := &work{cmd: cmd, bundled: files}
+		site, err := w.site(false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := site.AbsoluteURL(c.path, cmd.name == "build"); got != c.want {
+			t.Errorf("%v %s: got %q, want %q", c.args, c.path, got, c.want)
+		}
+	}
+}
+
+func TestInvalidSiteURL(t *testing.T) {
+	for _, value := range []string{
+		"example.com", "ftp://example.com", "https://", "https://:80", "https://example.com:65536",
+		"https://example.com/blog", "https://example.com//", "https://user@example.com",
+		"https://example.com?q", "https://example.com#part", "https://example.com?", "https://example.com#",
+	} {
+		_, err := blog.Load([]byte("url: '" + value + "'\n"))
+		if err == nil || !strings.Contains(err.Error(), "url") || !strings.Contains(err.Error(), "base") {
+			t.Errorf("url %q: got %v, want an error naming url and base", value, err)
+		}
+	}
+	for _, name := range []string{"serve", "build"} {
+		cmd, err := readArgs([]string{name, "--url", "https://example.com/blog"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := &work{cmd: cmd, bundled: carried("", nil)}
+		if _, err := w.site(false); err == nil || !strings.Contains(err.Error(), "url") {
+			t.Errorf("%s --url: got %v, want a url error", name, err)
+		}
+	}
+}

@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
+	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -27,6 +30,8 @@ type File struct {
 	Posts string `yaml:"posts"`
 	// Dist is the folder the built site is written to.
 	Dist string `yaml:"dist"`
+	// URL is the public origin, without the folder. Empty omits absolute addresses.
+	URL string `yaml:"url"`
 	// Base is the folder the built site is published in, as in /baumkuchen
 	// for a project page. Empty means the root.
 	Base string `yaml:"base"`
@@ -55,6 +60,8 @@ func (f *File) Set(name, value string) {
 		f.Posts = value
 	case "dist":
 		f.Dist = value
+	case "url":
+		f.URL = value
 	case "base":
 		f.Base = value
 	case "links":
@@ -94,6 +101,7 @@ func Defaults() File {
 		Description: DefaultDescription,
 		Posts:       "posts",
 		Dist:        "dist",
+		URL:         "",
 		Base:        "",
 		Links:       LinksBare,
 		Addr:        "127.0.0.1:8080",
@@ -167,7 +175,32 @@ func Load(raw []byte) (File, error) {
 		}
 		return Defaults(), err
 	}
+	origin, err := cleanURL(file.URL)
+	if err != nil {
+		return Defaults(), err
+	}
+	file.URL = origin
 	return file, nil
+}
+
+// cleanURL accepts an origin with or without its final slash.
+func cleanURL(value string) (string, error) {
+	if value == "" {
+		return "", nil
+	}
+	invalid := errors.New("url: give an http or https origin such as https://example.com. Use base for a folder")
+	u, err := url.Parse(value)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+		u.Hostname() == "" || u.User != nil || strings.HasSuffix(u.Host, ":") ||
+		(u.Path != "" && u.Path != "/") || strings.ContainsAny(value, "?#") {
+		return "", invalid
+	}
+	if port := u.Port(); port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return "", invalid
+		}
+	}
+	return strings.TrimSuffix(value, "/"), nil
 }
 
 // The forms a link can take in a build.

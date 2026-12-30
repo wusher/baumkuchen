@@ -218,6 +218,10 @@ posts: posts
 # where the built site is written
 dist: dist
 
+# the public address, such as https://example.com. Put the folder in base.
+# Leave empty to omit absolute addresses.
+url:
+
 # the folder the built site is published in, as in /baumkuchen for a project
 # page; leave this empty for a custom domain or a user site
 base:

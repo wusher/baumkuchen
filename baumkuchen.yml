@@ -22,6 +22,10 @@ posts: posts
 # where `make export` writes the built site
 dist: dist
 
+# the public address, such as https://example.com. Put the folder in base.
+# Leave empty to omit absolute addresses.
+url:
+
 # the folder the built site is published in. A GitHub project page is served
 # from /the-repo/; leave this empty for a custom domain or a user site.
 base: /baumkuchen

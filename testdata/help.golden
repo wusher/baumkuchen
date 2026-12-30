@@ -45,6 +45,7 @@ Flags:
   --title TEXT           the name of the site
   --heading TEXT         the line under the wordmark
   --favicon PATH         the picture on the tab
+  --url URL              the public address of the site without the folder
 
 Global flags:
   --config PATH          the settings file to read
@@ -67,6 +68,7 @@ Flags:
   --title TEXT           the name of the site
   --heading TEXT         the line under the wordmark
   --favicon PATH         the picture on the tab
+  --url URL              the public address of the site without the folder
 
 Global flags:
   --config PATH          the settings file to read

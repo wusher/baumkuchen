@@ -37,6 +37,8 @@ type Config struct {
 	Content   content.Source
 	Templates fs.FS // holds templates/*.html
 	Static    fs.FS // holds static/*
+	// URL is the public origin of the site.
+	URL string
 	// Base is the folder the built site is published in, if it is not the
 	// root: "/baumkuchen" for a GitHub project page. The running server
 	// always answers at the root and ignores this.
@@ -90,6 +92,7 @@ type Site struct {
 	media       fs.FS
 	templates   fs.FS
 	static      fs.FS
+	origin      string
 	base        string
 	links       string
 	title       string
@@ -124,6 +127,10 @@ func New(cfg Config) (*Site, error) {
 		cfg.Info = log.New(io.Discard, "", 0)
 	}
 	if err := ValidLinks(cfg.Links); err != nil {
+		return nil, err
+	}
+	origin, err := cleanURL(cfg.URL)
+	if err != nil {
 		return nil, err
 	}
 	// The default is applied here, once, so every page reads one value.
@@ -171,6 +178,7 @@ func New(cfg Config) (*Site, error) {
 		media:           media,
 		templates:       cfg.Templates,
 		static:          cfg.Static,
+		origin:          origin,
 		base:            cleanBase(cfg.Base),
 		links:           cfg.Links,
 		title:           cfg.Title,
@@ -249,6 +257,22 @@ func PostPath(slug string) string {
 // slash or a letter outside ASCII still reads as the whole tag.
 func TagPath(tag string) string {
 	return "/tag/" + url.PathEscape(tag)
+}
+
+// AbsoluteURL takes an escaped root path, such as PostPath(slug). Without
+// a public address it returns an empty string. Only a build uses the folder
+// and the chosen form of links.
+func (s *Site) AbsoluteURL(rootPath string, build bool) string {
+	if s.origin == "" {
+		return ""
+	}
+	if !build {
+		return s.origin + rootPath
+	}
+	if s.links == LinksSlash {
+		rootPath = string(slashLink([]byte(rootPath)))
+	}
+	return s.origin + s.base + rootPath
 }
 
 // withTag marks a page as the page of one tag. The server and the export

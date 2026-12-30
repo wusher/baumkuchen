@@ -10,12 +10,21 @@ import (
 )
 
 func TestShareImageOrder(t *testing.T) {
+	// Generated with gif.Encode. Importing image/gif here would register
+	// the decoder even if share.go stopped importing it.
+	const gif1x1 = "GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff" +
+		",\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00;"
+	const webp1x1 = "RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00" +
+		"\x2f\x00\x00\x00\x10\x07\x10\x11\x11\x88\x88\xfe\x07\x00"
 	const svg = "![drawing](/media/map.svg)"
 	const pictures = svg + " ![A & B](/media/first%20one.png?v=2#left) ![Last](/media/last.webp)"
 	for _, tc := range []struct {
 		title, front, body, site, want, alt string
 	}{
 		{"front matter", "last.webp", pictures, "site.gif", "last.webp", "Last"},
+		{"GIF front matter", "site.gif", pictures, "", "site.gif", ""},
+		{"GIF in post", "", "![Drawing](/media/site.gif)", "", "site.gif", "Drawing"},
+		{"WebP in post", "", "![Last](/media/last.webp)", "", "last.webp", "Last"},
 		{"front matter alone", "other.jpeg", pictures, "site.gif", "other.jpeg", ""},
 		{"first picture", "", "[link](/media/other.jpeg) ![away](https://away.org/a.jpg) " + pictures, "site.gif", "first%20one.png", "A &amp; B"},
 		{"srcset", "", `<img srcset="/media/last.webp 1x" alt="Real">`, "site.gif", "last.webp", "Real"},
@@ -32,13 +41,11 @@ func TestShareImageOrder(t *testing.T) {
 			if err := os.Mkdir(images, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			for _, name := range []string{"map.svg", "first one.png", "last.webp", "other.jpeg", "site.gif"} {
-				if name == "map.svg" {
-					write(t, images, name, "<svg/>")
-				} else {
-					jpegFile(t, images, name, 4, 4, 80)
-				}
-			}
+			write(t, images, "map.svg", "<svg/>")
+			pngFile(t, images, "first one.png", 4, 4)
+			write(t, images, "last.webp", webp1x1)
+			jpegFile(t, images, "other.jpeg", 4, 4, 80)
+			write(t, images, "site.gif", gif1x1)
 			write(t, dir, "one.md", "---\nimage: "+tc.front+"\n---\n# One\n\n# Sentence\n\n"+tc.body+"\n")
 			s := testSite(t, dir)
 			s.image, s.base, s.links = tc.site, "/blog", LinksSlash
@@ -50,6 +57,9 @@ func TestShareImageOrder(t *testing.T) {
 			page := w.Body.String()
 			card := "summary"
 			if tc.want != "" {
+				if errs := badImages(s.Check()); len(errs) != 0 {
+					t.Errorf("unexpected bad images: %v", errs)
+				}
 				card = "summary_large_image"
 				if !strings.Contains(page, `property="og:image" content="https://example.org/blog/media/`+tc.want+`"`) {
 					t.Errorf("wrong picture in %s", page)
@@ -164,7 +174,6 @@ func TestShareImageDisguisedSVG(t *testing.T) {
 	if errs := badImages(s.Check()); len(errs) != 1 {
 		t.Errorf("front matter: %v", errs)
 	}
-	s.image = "fake.png"
 	write(t, dir, "one.md", "---\n---\n# One\n\n# Sentence\n\nx\n")
 	s = testSite(t, dir)
 	s.image = "fake.png"

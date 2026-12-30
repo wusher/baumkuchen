@@ -108,7 +108,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 			return s.removeStaleFile(dir, name)
 		}
 		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, body, 0o644); err != nil {
+		if err := replaceBuildFile(path, body); err != nil {
 			return err
 		}
 		note(path)

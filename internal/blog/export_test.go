@@ -1034,3 +1034,62 @@ func TestExportLLMS(t *testing.T) {
 		t.Errorf("unexpected llms.txt with drafts enabled:\n%s", body)
 	}
 }
+
+func TestExportReplacesOutputLinks(t *testing.T) {
+	posts := t.TempDir()
+	postFile(t, posts, "open.md", "---\ndate: 2026-01-02\n---\n", "Open")
+	pngFile(t, posts, "apple-touch-icon.png", 180, 180)
+	root := os.DirFS("../..")
+	site, err := New(Config{
+		Content: content.NewDir(posts), Templates: root, Static: root,
+		URL: "https://example.org", LLMS: true, Title: "Test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"robots.txt", "sitemap.xml", "feed.xml", "llms.txt", "site.webmanifest", "apple-touch-icon.png"} {
+		t.Run(name, func(t *testing.T) {
+			out := t.TempDir()
+			path := filepath.Join(out, name)
+			target := write(t, t.TempDir(), name, "original")
+			export := func() {
+				t.Helper()
+				if _, err := site.ExportWith(out, false); err != nil {
+					t.Fatal(err)
+				}
+				if readFile(t, target) != "original" {
+					t.Fatal("export changed the file outside the build")
+				}
+			}
+			exportThroughLink := func() {
+				t.Helper()
+				if err := os.Symlink(target, path); err != nil {
+					t.Fatal(err)
+				}
+				export()
+				info, err := os.Lstat(path)
+				if err != nil || !info.Mode().IsRegular() {
+					t.Fatalf("expected a regular file in place of the link: %v", err)
+				}
+			}
+			exportThroughLink()
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			exportThroughLink()
+
+			want := readFile(t, path)
+			write(t, out, name, "stale")
+			export()
+			if readFile(t, path) != want {
+				t.Error("export did not restore the generated file")
+			}
+			if err := CleanBuild(out); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Errorf("file after clean: %v", err)
+			}
+		})
+	}
+}

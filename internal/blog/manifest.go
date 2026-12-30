@@ -7,6 +7,7 @@
 package blog
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path"
@@ -29,25 +30,29 @@ func writeManifest(dir string, files []string) error {
 	}
 	names := append([]string(nil), files...)
 	sort.Strings(names)
-	var b strings.Builder
+	var b bytes.Buffer
 	for _, name := range names {
 		b.WriteString(name)
 		b.WriteString("\n")
 	}
-	// the list is written beside the manifest and moved into place, so a
-	// failed write never leaves half a list, and a write never goes through
-	// a link that took the manifest's place
-	tmp, err := os.CreateTemp(dir, manifestName+".tmp-*")
+	return replaceBuildFile(filepath.Join(dir, manifestName), b.Bytes())
+}
+
+// replaceBuildFile writes beside the destination and moves the finished file
+// into place. A link at the destination is replaced without following it.
+func replaceBuildFile(path string, body []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
 	}
-	_, werr := tmp.WriteString(b.String())
+	_, werr := tmp.Write(body)
+	merr := tmp.Chmod(0o644)
 	cerr := tmp.Close()
-	if err := firstError(werr, cerr, os.Chmod(tmp.Name(), 0o644)); err != nil {
+	if err := firstError(werr, merr, cerr); err != nil {
 		_ = os.Remove(tmp.Name())
 		return err
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(dir, manifestName)); err != nil {
+	if err := os.Rename(tmp.Name(), path); err != nil {
 		_ = os.Remove(tmp.Name())
 		return err
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"html"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -39,6 +40,19 @@ type atomContent struct {
 	HTML string `xml:",chardata"`
 }
 
+var urlWhitespace = strings.NewReplacer("\t", "", "\r", "", "\n", "")
+var urlPercent = regexp.MustCompile(`%[[:xdigit:]]{2}|%`)
+
+// Keep existing escapes when a filename also contains a literal percent.
+func escapeLiteralPercents(raw string) string {
+	return urlPercent.ReplaceAllStringFunc(raw, func(match string) string {
+		if match == "%" {
+			return "%25"
+		}
+		return match
+	})
+}
+
 func (s *Site) feed() ([]byte, error) {
 	if s.origin == "" {
 		return nil, nil
@@ -65,11 +79,21 @@ func (s *Site) feed() ([]byte, error) {
 		longest := p.Levels[len(p.Levels)-1]
 		absolute := func(value []byte) []byte {
 			raw := strings.TrimSpace(html.UnescapeString(string(value)))
-			if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
+			// Browsers discard tabs and line breaks even between two slashes.
+			raw = urlWhitespace.Replace(raw)
+			localRoot := strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//")
+			if localRoot {
 				raw = s.origin + s.base + raw
 			}
 			link, err := address.Parse(raw)
+			if err != nil && strings.Contains(raw, "%") {
+				raw = escapeLiteralPercents(raw)
+				link, err = address.Parse(raw)
+			}
 			if err != nil {
+				if localRoot {
+					return []byte(html.EscapeString(raw))
+				}
 				return value
 			}
 			return []byte(html.EscapeString(link.String()))

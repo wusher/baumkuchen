@@ -2,6 +2,7 @@ package blog
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"io"
 	"io/fs"
 	"net/http"
@@ -610,5 +611,117 @@ func TestPageHidesAllDepthsButTheFirst(t *testing.T) {
 		if !first && !regexp.MustCompile(`\shidden[\s>=]`).MatchString(tag) {
 			t.Errorf("a later depth is not hidden: %s", tag)
 		}
+	}
+}
+
+func checkCanonical(t *testing.T, page, want string) {
+	t.Helper()
+	head, _, _ := strings.Cut(page, "</head>")
+	if want == "" {
+		if strings.Contains(head, `rel="canonical"`) || strings.Contains(head, `property="og:url"`) {
+			t.Errorf("unexpected address in %s", head)
+		}
+		return
+	}
+	for _, tag := range []string{
+		`<link rel="canonical" href="` + want + `">`,
+		`<meta property="og:url" content="` + want + `">`,
+	} {
+		if strings.Count(head, tag) != 1 {
+			t.Errorf("want one %s in %s", tag, head)
+		}
+	}
+}
+
+func TestServerCanonical(t *testing.T) {
+	dir := t.TempDir()
+	postFile(t, dir, "x.md", "---\ntag: t\n---\n", "X")
+	root := os.DirFS("../..")
+	site, err := New(Config{
+		Content: content.NewDir(dir), Templates: root, Static: root,
+		URL: "https://x.org/", Base: "blog/", Links: LinksSlash,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := site.routes()
+	for path, want := range map[string]string{
+		"/":        "https://x.org/blog/",
+		"/post/x":  "https://x.org/blog/post/x/",
+		"/post/x/": "https://x.org/blog/post/x/",
+		"/tag/t":   "https://x.org/blog/tag/t/",
+		"/tag/t/":  "https://x.org/blog/tag/t/",
+		"/missing": "",
+	} {
+		t.Run(path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			checkCanonical(t, rec.Body.String(), want)
+		})
+	}
+}
+
+func TestSharingTagsWithoutURL(t *testing.T) {
+	dir := t.TempDir()
+	// The XML decoder cannot read the inline SVG in the default icon URL.
+	write(t, dir, "favicon.svg", "<svg/>")
+	postFile(t, dir, "x.md", "---\ndate: 2026-01-02\ntag: t\n---\n", `Tom & "Jerry"`)
+	postFile(t, dir, "page.md", "---\npinned: true\ndate: 2026-01-02\ntag: t\n---\n", "Page")
+	postFile(t, dir, "missing.md", "", "Missing")
+	postFile(t, dir, "bad.md", "---\ndate: yesterday\n---\n", "Bad")
+	site := testSite(t, dir)
+	site.title = "Journal"
+	handler := site.routes()
+	for _, c := range []struct {
+		path, title, kind string
+	}{
+		{"/", "Journal", "website"},
+		{"/tag/t", "t", "website"},
+		{"/post/page", "Page", "website"},
+		{"/post/x", "Tom &amp; &#34;Jerry&#34;", "article"},
+		{"/post/missing", "Missing", "article"},
+		{"/post/bad", "Bad", "article"},
+		{"/404", "Not here", "website"},
+	} {
+		t.Run(c.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, c.path, nil))
+			head, _, _ := strings.Cut(rec.Body.String(), "</head>")
+			checkCanonical(t, head, "")
+			description := DefaultDescription
+			if strings.HasPrefix(c.path, "/post/") {
+				description = "A short line about it."
+			}
+			tags := []string{
+				`<meta property="og:title" content="` + c.title + `">`,
+				`<meta property="og:description" content="` + description + `">`,
+				`<meta property="og:site_name" content="Journal">`,
+				`<meta property="og:type" content="` + c.kind + `">`,
+				`<meta name="twitter:card" content="summary">`,
+			}
+			if c.path == "/post/x" {
+				tags = append(tags,
+					`<meta property="article:published_time" content="2026-01-02">`,
+					`<meta property="article:tag" content="t">`,
+				)
+				decoder := xml.NewDecoder(strings.NewReader(rec.Body.String()))
+				decoder.Strict = false
+				decoder.AutoClose = xml.HTMLAutoClose
+				decoder.Entity = xml.HTMLEntity
+				var page struct {
+					Title string `xml:"head>title"`
+				}
+				if err := decoder.Decode(&page); err != nil || page.Title != `Tom & "Jerry" · Journal` {
+					t.Errorf("parsed title %q, error %v", page.Title, err)
+				}
+			} else if strings.Contains(head, `property="article:`) {
+				t.Errorf("unexpected article details in %s", head)
+			}
+			for _, tag := range tags {
+				if !strings.Contains(head, tag) {
+					t.Errorf("missing %s in %s", tag, head)
+				}
+			}
+		})
 	}
 }

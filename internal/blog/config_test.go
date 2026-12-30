@@ -217,3 +217,16 @@ func TestLinksSetting(t *testing.T) {
 		t.Error("valid value refused")
 	}
 }
+
+func TestURLSetting(t *testing.T) {
+	for _, value := range []string{"", "http://localhost:8080", "https://x.org", "https://x.org/"} {
+		if err := ValidURL(value); err != nil {
+			t.Errorf("url %q: %v", value, err)
+		}
+	}
+	for _, value := range []string{"x.org", "ftp://x.org", "https://", "https://user@x.org", "https://x.org/blog", "https://x.org?q", "https://x.org#short"} {
+		if err := ValidURL(value); err == nil || !strings.Contains(err.Error(), "base") {
+			t.Errorf("url %q: got %v, want an error explaining base", value, err)
+		}
+	}
+}

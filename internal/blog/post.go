@@ -55,6 +55,8 @@ type Post struct {
 	// Depth is the one this post opens at, by its name in the markdown. It
 	// beats the depth the reader last chose, and the address beats it.
 	Depth string
+	// DateWritten is true when Date came from a readable front matter date.
+	DateWritten bool
 	// BadDate is the date in the front matter that could not be read. It is
 	// empty when there was no date, when the date line was blank, or when the
 	// one there was read: DateBroken tells those apart.

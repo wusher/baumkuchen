@@ -78,7 +78,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 
 	pinned, rest := splitPinned(posts)
 	if err := write(filepath.Join(dir, "index.html"), "index.html",
-		pageData{Title: s.title, Pinned: pinned, Posts: rest}); err != nil {
+		pageData{Path: "/", Title: s.title, Pinned: pinned, Posts: rest}); err != nil {
 		return n, err
 	}
 	if err := write(filepath.Join(dir, "404.html"), "404.html",
@@ -94,7 +94,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 	}
 	for _, p := range posts {
 		path := filepath.Join(dir, "post", p.Slug, "index.html")
-		if err := write(path, "post.html", pageData{Title: p.Title, Post: p, Color: p.Color}); err != nil {
+		if err := write(path, "post.html", pageData{Path: PostPath(p.Slug), Title: p.Title, Post: p, Color: p.Color}); err != nil {
 			return n, fmt.Errorf("%s: %w", p.Slug, err)
 		}
 	}

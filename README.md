@@ -243,9 +243,7 @@ so the file can be short, or missing altogether.
 Leave `url` empty (the default) to skip tags and files that need absolute
 addresses. Set it to an HTTP or HTTPS origin with no user details, path,
 query or fragment. A final slash is optional. Put the folder in `base`.
-With `url: https://example.com`, `base: /blog` and `links: slash`, a built
-post has the address `https://example.com/blog/post/x/`. The running server
-uses `https://example.com/post/x`. Both `build` and `serve` take `--url`.
+Both `build` and `serve` take `--url`, for example `build --url https://example.com`.
 
 A flag beats the file, and only a flag you actually gave:
 
@@ -253,6 +251,22 @@ A flag beats the file, and only a flag you actually gave:
     go run . build --title "Something Else"
     go run . serve --heading "Read deeper" --favicon ./my-icon.png
     go run . --config other.yml
+
+### Sharing a page
+
+Every page has `og:title` (the page title alone), `og:description` (the
+same text as the meta description), `og:site_name` and `twitter:card`
+(`summary`). The card uses the Open Graph title and description.
+
+Posts have `og:type` set to `article`, with `article:tag` when tagged and
+`article:published_time` for a readable `date:` in the front matter
+(`YYYY-MM-DD`). The file time is never shared. The index, tag pages,
+pinned pages and the 404 page have type `website` and no article tags.
+
+With `url` set, the canonical link and `og:url` give the same published
+address on every page except the 404 page. With `url: https://example.com`,
+`base: /blog` and `links: slash`, both the local server and the build give
+`https://example.com/blog/post/x/` for every depth of the post.
 
 ### Where the settings come from
 

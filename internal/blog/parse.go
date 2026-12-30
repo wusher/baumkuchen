@@ -324,9 +324,10 @@ func parsePost(src content.Source, file string) (*Post, error) {
 			p.DateBroken = true
 		} else {
 			p.Date = t
+			p.DateWritten = true
 		}
 	}
-	if p.Date.IsZero() {
+	if !p.DateWritten {
 		if fi, err := src.Stat(file); err == nil {
 			p.Date = fi.ModTime()
 		}

@@ -582,7 +582,7 @@ func TestTheBundleRefusesLLMSWithoutURL(t *testing.T) {
 	}
 }
 
-// With a url the bundle is made.
+// With a url the bundled site starts with its own settings.
 func TestTheBundleAcceptsLLMSWithURL(t *testing.T) {
 	// arrange
 	site := t.TempDir()
@@ -607,8 +607,15 @@ func TestTheBundleAcceptsLLMSWithURL(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("open bundle: ok=%v, err=%v", ok, err)
 	}
+	t.Chdir(t.TempDir())
 	w := &work{cmd: &commandLine{name: "serve", values: map[string]string{}}, bundled: files}
 	if _, err := w.site(false); err != nil {
-		t.Errorf("the embedded settings cannot start a site: %v", err)
+		t.Fatalf("the embedded settings cannot start a site: %v", err)
+	}
+	if !w.set.inside {
+		t.Fatalf("the settings came from %q, want the ones inside the program", w.set.from)
+	}
+	if !w.set.file.LLMS || w.set.file.URL != "https://example.com" {
+		t.Errorf("the bundled settings have llms=%v and url=%q", w.set.file.LLMS, w.set.file.URL)
 	}
 }

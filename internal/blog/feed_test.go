@@ -174,7 +174,17 @@ A day.
 
 <video poster="/	/cdn.test/slash.jpg"></video>
 
-<img src="/\cdn.test/a.jpg">
+<img src="/\cdn.test/first.jpg">
+
+<img src="/\cdn.test\a.jpg">
+
+<img src="\\cdn.test/b.jpg">
+
+<img src="/\\cdn.test/c.jpg">
+
+<img src="\/cdn.test/d.jpg">
+
+<img src="local.jpg?x=\one#\two">
 
 <video poster="/	\cdn.test/x.jpg"></video>
 
@@ -202,9 +212,14 @@ A day.
 		}
 		for _, want := range []string{
 			`poster="https://cdn.test/slash.jpg"`,
+			`src="https://cdn.test/first.jpg"`,
 			`src="https://cdn.test/a.jpg"`,
+			`src="https://cdn.test/b.jpg"`,
+			`src="https://cdn.test/c.jpg"`,
+			`src="https://cdn.test/d.jpg"`,
 			`poster="https://cdn.test/x.jpg"`,
 			`href="https://cdn.test/story"`,
+			`src="https://site.test/blog/post/local.jpg?x=\one#%5Ctwo"`,
 			`src="https://site.test/blog/media/100%25.jpg"`,
 			`srcset="https://site.test/blog/media/100%25.jpg 1x, https://site.test/blog/media/100%25%20large.jpg 2x"`,
 		} {

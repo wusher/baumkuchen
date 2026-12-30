@@ -9,16 +9,14 @@
   if (btn) {
     var name = btn.querySelector('.theme-name');
     var show = function (t) {
-      root.dataset.theme = t;
       name.textContent = t;
       btn.setAttribute('aria-label', 'Theme: ' + t + '. Press to change it.');
     };
-    var stored = null;
-    try { stored = localStorage.getItem('theme'); } catch (e) {}
-    show(order.indexOf(stored) < 0 ? 'auto' : stored);
+    show(root.dataset.theme);
     btn.addEventListener('click', function () {
       var next = order[(order.indexOf(root.dataset.theme) + 1) % order.length];
       try { localStorage.setItem('theme', next); } catch (e) {}
+      applyTheme(next);
       show(next);
     });
   }

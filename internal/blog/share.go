@@ -34,6 +34,18 @@ func (s *Site) hasImage(name string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
+// decodableImage says whether the file holds a picture the program can read.
+// A file with a picture name can still hold something else, such as an SVG.
+func (s *Site) decodableImage(name string) bool {
+	f, err := s.media.Open(name)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	_, _, err = image.DecodeConfig(f)
+	return err == nil
+}
+
 // A picture named in the front matter can still have alt text in the post.
 func (s *Site) postImage(p *Post) (string, string) {
 	for _, level := range p.Levels {
@@ -74,7 +86,7 @@ func (s *Site) postImage(p *Post) (string, string) {
 				if p.Image != "" && name != p.Image {
 					continue
 				}
-				if shareImageName(name) && s.hasImage(name) {
+				if shareImageName(name) && s.hasImage(name) && s.decodableImage(name) {
 					return name, alt
 				}
 			}
@@ -91,7 +103,7 @@ func (s *Site) shareImage(p *Post, built fs.FS) *shareImage {
 	if name == "" {
 		name = s.image
 	}
-	if !shareImageName(name) || !s.hasImage(name) {
+	if !shareImageName(name) || !s.hasImage(name) || !s.decodableImage(name) {
 		return nil
 	}
 	u := url.URL{Path: "/media/" + name}

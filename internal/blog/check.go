@@ -296,6 +296,9 @@ func (s *Site) pictureFindings() []Finding {
 		} else if !s.hasImage(name) {
 			f.Kind = KindMissingPicture
 			f.Message = fmt.Sprintf("image: %s is not in the images folder", name)
+		} else if !s.decodableImage(name) {
+			f.Kind = KindBadImage
+			f.Message = fmt.Sprintf("image: %s is not a PNG, JPEG, GIF or WebP picture", name)
 		} else {
 			return
 		}

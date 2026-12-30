@@ -33,7 +33,11 @@ func TestShareImageOrder(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, name := range []string{"map.svg", "first one.png", "last.webp", "other.jpeg", "site.gif"} {
-				write(t, images, name, "picture")
+				if name == "map.svg" {
+					write(t, images, name, "<svg/>")
+				} else {
+					jpegFile(t, images, name, 4, 4, 80)
+				}
 			}
 			write(t, dir, "one.md", "---\nimage: "+tc.front+"\n---\n# One\n\n# Sentence\n\n"+tc.body+"\n")
 			s := testSite(t, dir)
@@ -132,4 +136,49 @@ func TestShareImageSkipsRawText(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A file with a picture name that holds an SVG is not a share picture.
+func TestShareImageDisguisedSVG(t *testing.T) {
+	dir := t.TempDir()
+	images := filepath.Join(dir, "images")
+	if err := os.Mkdir(images, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, images, "fake.png", `<svg xmlns="http://www.w3.org/2000/svg"/>`)
+	jpegFile(t, images, "real.png", 4, 4, 80)
+	write(t, dir, "one.md", "---\n---\n# One\n\n# Sentence\n\n![a](/media/fake.png) ![b](/media/real.png)\n")
+	s := testSite(t, dir)
+	s.base, s.links, s.origin = "/blog", LinksSlash, "https://site.test"
+	w := httptest.NewRecorder()
+	s.routes().ServeHTTP(w, httptest.NewRequest("GET", "/post/one", nil))
+	if !strings.Contains(w.Body.String(), `og:image" content="https://site.test/blog/media/real.png"`) {
+		t.Errorf("want real.png in %s", w.Body.String())
+	}
+	if errs := badImages(s.Check()); len(errs) != 0 {
+		t.Errorf("body pictures: %v", errs)
+	}
+
+	write(t, dir, "one.md", "---\nimage: fake.png\n---\n# One\n\n# Sentence\n\nx\n")
+	s = testSite(t, dir)
+	if errs := badImages(s.Check()); len(errs) != 1 {
+		t.Errorf("front matter: %v", errs)
+	}
+	s.image = "fake.png"
+	write(t, dir, "one.md", "---\n---\n# One\n\n# Sentence\n\nx\n")
+	s = testSite(t, dir)
+	s.image = "fake.png"
+	if errs := badImages(s.Check()); len(errs) != 1 {
+		t.Errorf("site: %v", errs)
+	}
+}
+
+func badImages(r Report) []Finding {
+	var out []Finding
+	for _, f := range r.Findings {
+		if f.Kind == KindBadImage {
+			out = append(out, f)
+		}
+	}
+	return out
 }

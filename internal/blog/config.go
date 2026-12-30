@@ -47,6 +47,8 @@ type File struct {
 	Links string `yaml:"links"`
 	// Robots tells crawlers whether they may visit the site.
 	Robots string `yaml:"robots"`
+	// LLMS publishes a Markdown index at /llms.txt.
+	LLMS bool `yaml:"llms"`
 	// Addr is where the server listens.
 	Addr string `yaml:"addr"`
 }

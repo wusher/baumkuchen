@@ -20,7 +20,7 @@ import (
 // to the folder; with links set to slash the links end with a slash, for a
 // host that does not. The folder is made if it is not there, and a file that is
 // already there is written over. Removing an old build stays a separate,
-// deliberate step, except for a stale sitemap or feed and the pages of posts
+// deliberate step, except for stale optional files and the pages of posts
 // that are drafts now, because those pages would still be served.
 //
 // A tag page is written to dir/tag/<tag>/index.html for each distinct,
@@ -101,7 +101,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		pageData{Title: "Not here"}); err != nil {
 		return n, err
 	}
-	writeXML := func(name string, body []byte) error {
+	writeOptional := func(name string, body []byte) error {
 		if body == nil {
 			return s.removeStaleFile(dir, name)
 		}
@@ -116,10 +116,17 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 	if s.origin == "" {
 		s.say("no url set, skipping sitemap.xml")
 	}
-	if err := writeXML("sitemap.xml", sitemap); err != nil {
+	if err := writeOptional("sitemap.xml", sitemap); err != nil {
 		return n, err
 	}
-	if err := writeXML("feed.xml", feed); err != nil {
+	if err := writeOptional("feed.xml", feed); err != nil {
+		return n, err
+	}
+	llms, err := s.llmsText()
+	if err != nil {
+		return n, err
+	}
+	if err := writeOptional("llms.txt", llms); err != nil {
 		return n, err
 	}
 	robots := filepath.Join(dir, "robots.txt")

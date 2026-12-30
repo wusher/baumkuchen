@@ -47,6 +47,8 @@ type Config struct {
 	Links string
 	// Robots is the rule for all crawlers. Empty means allow.
 	Robots string
+	// LLMS publishes a Markdown index at /llms.txt.
+	LLMS bool
 	// Title is the name of the site.
 	Title string
 	// Heading is the homepage h1. Empty hides it.
@@ -103,6 +105,7 @@ type Site struct {
 	base        string
 	links       string
 	blockRobots bool
+	llmsEnabled bool
 	title       string
 	heading     string
 	lang        string
@@ -143,6 +146,9 @@ func New(cfg Config) (*Site, error) {
 	origin, err := cleanURL(cfg.URL)
 	if err != nil {
 		return nil, err
+	}
+	if cfg.LLMS && origin == "" {
+		return nil, errors.New("llms: true requires url, such as https://example.com")
 	}
 	if cfg.Robots != "" {
 		if err := ValidRobots(cfg.Robots); err != nil {
@@ -204,6 +210,7 @@ func New(cfg Config) (*Site, error) {
 		base:            cleanBase(cfg.Base),
 		links:           cfg.Links,
 		blockRobots:     cfg.Robots == RobotsBlock,
+		llmsEnabled:     cfg.LLMS,
 		title:           cfg.Title,
 		heading:         cfg.Heading,
 		lang:            cfg.Lang,
@@ -359,7 +366,7 @@ func (s *Site) routes() http.Handler {
 		pages, err := s.sitemapPages()
 		_, _ = w.Write(s.robotsText(err == nil && pages != nil))
 	})
-	serveXML := func(contentType string, generate func() ([]byte, error)) http.HandlerFunc {
+	serveGenerated := func(contentType string, generate func() ([]byte, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) {
 			s.reload()
 			body, err := generate()
@@ -375,8 +382,9 @@ func (s *Site) routes() http.Handler {
 			_, _ = w.Write(body)
 		}
 	}
-	mux.HandleFunc("/sitemap.xml", serveXML("application/xml", s.sitemap))
-	mux.HandleFunc("/feed.xml", serveXML("application/atom+xml", s.feed))
+	mux.HandleFunc("/sitemap.xml", serveGenerated("application/xml", s.sitemap))
+	mux.HandleFunc("/feed.xml", serveGenerated("application/atom+xml", s.feed))
+	mux.HandleFunc("/llms.txt", serveGenerated("text/plain", s.llmsText))
 	mux.HandleFunc("/static/style.css", s.serveStylesheet)
 	mux.Handle("/static/", filesOnly(s.static))
 	mux.Handle("/media/", http.StripPrefix("/media/",

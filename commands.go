@@ -134,10 +134,13 @@ func (w *work) settings() (*settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range []string{"title", "heading", "base", "links"} {
+	for _, name := range []string{"title", "heading", "base", "links", "robots"} {
 		if v, ok := w.cmd.text(name); ok {
 			set.file.Set(name, v)
 		}
+	}
+	if err := blog.ValidRobots(set.file.Robots); err != nil {
+		return nil, err
 	}
 	// the picture on the tab is told apart by where it was named: a path on
 	// the command line starts in the working folder, and a path in the
@@ -314,6 +317,7 @@ func (w *work) site(drafts bool) (*blog.Site, error) {
 		Static:        staticFS,
 		Base:          set.file.Base,
 		Links:         set.file.Links,
+		Robots:        set.file.Robots,
 		Title:         set.file.Title,
 		Heading:       set.file.Heading,
 		Description:   set.file.Description,

@@ -33,6 +33,8 @@ type File struct {
 	// Links is the form of the links in a build: bare (/post/x) or slash
 	// (/post/x/).
 	Links string `yaml:"links"`
+	// Robots tells crawlers whether they may visit the site.
+	Robots string `yaml:"robots"`
 	// Addr is where the server listens.
 	Addr string `yaml:"addr"`
 }
@@ -59,6 +61,8 @@ func (f *File) Set(name, value string) {
 		f.Base = value
 	case "links":
 		f.Links = value
+	case "robots":
+		f.Robots = value
 	case "addr":
 		f.Addr = value
 	}
@@ -96,6 +100,7 @@ func Defaults() File {
 		Dist:        "dist",
 		Base:        "",
 		Links:       LinksBare,
+		Robots:      RobotsAllow,
 		Addr:        "127.0.0.1:8080",
 	}
 }
@@ -184,4 +189,18 @@ func ValidLinks(v string) error {
 		return nil
 	}
 	return fmt.Errorf("links: %q is not one of bare, slash", v)
+}
+
+const (
+	RobotsAllow = "allow"
+	RobotsBlock = "block"
+)
+
+// ValidRobots checks the rule for all crawlers.
+func ValidRobots(v string) error {
+	switch v {
+	case RobotsAllow, RobotsBlock:
+		return nil
+	}
+	return fmt.Errorf("robots: %q is not one of allow, block", v)
 }

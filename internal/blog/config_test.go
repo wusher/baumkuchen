@@ -217,3 +217,30 @@ func TestLinksSetting(t *testing.T) {
 		t.Error("valid value refused")
 	}
 }
+
+func TestValidRobots(t *testing.T) {
+	if Defaults().Robots != "allow" {
+		t.Error("crawlers should be allowed by default")
+	}
+	file, err := Load([]byte("robots: block\n"))
+	if err != nil || file.Robots != "block" {
+		t.Fatalf("load: %v %q", err, file.Robots)
+	}
+	file.Set("robots", "allow")
+	if file.Robots != "allow" {
+		t.Error("the flag did not override the file")
+	}
+	for _, rule := range []string{"allow", "block"} {
+		if err := ValidRobots(rule); err != nil {
+			t.Error(err)
+		}
+	}
+	for _, rule := range []string{"", "BLOCK", "none"} {
+		if err := ValidRobots(rule); err == nil || !strings.Contains(err.Error(), "robots") {
+			t.Errorf("robots %q gave %v", rule, err)
+		}
+	}
+	if _, err := New(Config{Robots: "none"}); err == nil || !strings.Contains(err.Error(), "robots") {
+		t.Errorf("invalid robots setting gave %v", err)
+	}
+}

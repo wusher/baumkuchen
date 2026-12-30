@@ -43,6 +43,8 @@ type Config struct {
 	Base string
 	// Links is the form of the links in a build: bare or slash. Empty is bare.
 	Links string
+	// Robots is the rule for all crawlers. Empty means allow.
+	Robots string
 	// Title is the name of the site.
 	Title string
 	// Heading is the homepage h1. Empty hides it.
@@ -92,6 +94,7 @@ type Site struct {
 	static      fs.FS
 	base        string
 	links       string
+	blockRobots bool
 	title       string
 	heading     string
 	description string
@@ -125,6 +128,11 @@ func New(cfg Config) (*Site, error) {
 	}
 	if err := ValidLinks(cfg.Links); err != nil {
 		return nil, err
+	}
+	if cfg.Robots != "" {
+		if err := ValidRobots(cfg.Robots); err != nil {
+			return nil, err
+		}
 	}
 	// The default is applied here, once, so every page reads one value.
 	description := cfg.Description
@@ -173,6 +181,7 @@ func New(cfg Config) (*Site, error) {
 		static:          cfg.Static,
 		base:            cleanBase(cfg.Base),
 		links:           cfg.Links,
+		blockRobots:     cfg.Robots == RobotsBlock,
 		title:           cfg.Title,
 		heading:         cfg.Heading,
 		description:     description,
@@ -229,6 +238,7 @@ type pageData struct {
 	TagName string
 	// Description is the text of the description meta tag.
 	Description string
+	NoIndex     bool
 	Favicon     string
 	Year        int
 	// assets is set by renderTo; the Static method reads it.
@@ -280,10 +290,21 @@ func buildPages(files fs.FS) (map[string]*template.Template, error) {
 	return pages, nil
 }
 
+func (s *Site) robotsText() []byte {
+	if s.blockRobots {
+		return []byte("User-agent: *\nDisallow: /\n")
+	}
+	return []byte("User-agent: *\nAllow: /\n")
+}
+
 // routes gives the handler for the whole site. The pictures are served from
 // the content, so a writer can add one without a build.
 func (s *Site) routes() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/robots.txt", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write(s.robotsText())
+	})
 	mux.HandleFunc("/static/style.css", s.serveStylesheet)
 	mux.Handle("/static/", filesOnly(s.static))
 	mux.Handle("/media/", http.StripPrefix("/media/",
@@ -477,6 +498,7 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 	data.Site = s.title
 	data.Heading = s.heading
 	data.Description = s.description
+	data.NoIndex = s.blockRobots || name == "404.html" || (data.Post != nil && data.Post.Draft)
 	if data.Post != nil {
 		if d := data.Post.Description(); d != "" {
 			data.Description = d

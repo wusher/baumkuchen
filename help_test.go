@@ -45,3 +45,13 @@ func TestTheHelpMatchesTheGolden(t *testing.T) {
 		t.Errorf("the help is not the one in the golden file:\n%s", got.String())
 	}
 }
+
+func TestBuildHelpListsRobots(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"build", "--help"}, &stdout, &stderr); code != 0 {
+		t.Fatal(stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "--robots RULE") {
+		t.Error("build help is missing --robots")
+	}
+}

@@ -152,8 +152,8 @@ func New(cfg Config) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cfg.LLMS && origin == "" {
-		return nil, errors.New("llms: true requires url, such as https://example.com")
+	if err := ValidLLMS(origin, cfg.LLMS); err != nil {
+		return nil, err
 	}
 	if cfg.Robots != "" {
 		if err := ValidRobots(cfg.Robots); err != nil {

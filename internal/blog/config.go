@@ -230,6 +230,15 @@ func cleanURL(value string) (string, error) {
 	return strings.TrimSuffix(value, "/"), nil
 }
 
+// ValidLLMS refuses llms: true without a url, because the index lists
+// absolute links.
+func ValidLLMS(url string, llms bool) error {
+	if llms && url == "" {
+		return errors.New("llms: true requires url, such as https://example.com")
+	}
+	return nil
+}
+
 // ValidURL accepts an empty setting or the public origin of the site.
 func ValidURL(value string) error {
 	if value == "" {

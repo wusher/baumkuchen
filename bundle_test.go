@@ -603,4 +603,12 @@ func TestTheBundleAcceptsLLMSWithURL(t *testing.T) {
 	if _, err := os.Stat(out); err != nil {
 		t.Errorf("the bundle was not written: %v", err)
 	}
+	files, ok, err := bundle.Open(out)
+	if err != nil || !ok {
+		t.Fatalf("open bundle: ok=%v, err=%v", ok, err)
+	}
+	w := &work{cmd: &commandLine{name: "serve", values: map[string]string{}}, bundled: files}
+	if _, err := w.site(false); err != nil {
+		t.Errorf("the embedded settings cannot start a site: %v", err)
+	}
 }

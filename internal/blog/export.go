@@ -84,7 +84,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (n int, exportErr error) {
 		if err := s.renderTo(&page, name, data); err != nil {
 			return err
 		}
-		if err := os.WriteFile(path, withLinks(page.Bytes(), s.base, s.links == LinksSlash), 0o644); err != nil {
+		if err := replaceBuildFile(path, withLinks(page.Bytes(), s.base, s.links == LinksSlash)); err != nil {
 			return err
 		}
 		note(path)
@@ -212,7 +212,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (n int, exportErr error) {
 		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(out, b, 0o644); err != nil {
+		if err := replaceBuildFile(out, b); err != nil {
 			return err
 		}
 		note(out)

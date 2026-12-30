@@ -81,6 +81,10 @@ func (s *Site) feed() ([]byte, error) {
 			raw := strings.TrimSpace(unescapeAttribute(value))
 			// Browsers discard tabs and line breaks even between two slashes.
 			raw = urlWhitespace.Replace(raw)
+			// Browsers also read /\ as //, but net/url needs two slashes.
+			if rest, ok := strings.CutPrefix(raw, `/\`); ok {
+				raw = "//" + rest
+			}
 			localRoot := strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//")
 			if localRoot {
 				raw = s.origin + s.base + raw

@@ -172,7 +172,13 @@ A day.
 
 # Long
 
-<video poster="/	/cdn.test/x.jpg"></video>
+<video poster="/	/cdn.test/slash.jpg"></video>
+
+<img src="/\cdn.test/a.jpg">
+
+<video poster="/	\cdn.test/x.jpg"></video>
+
+<a href="/&#13;&#10;\cdn.test/story">Story</a>
 
 <img src="/media/100%.jpg" srcset="/media/100%25.jpg 1x, /media/100%%20large.jpg 2x">
 `)
@@ -195,7 +201,10 @@ A day.
 			t.Fatalf("%s feed has %d entries", source, len(feed.Entries))
 		}
 		for _, want := range []string{
+			`poster="https://cdn.test/slash.jpg"`,
+			`src="https://cdn.test/a.jpg"`,
 			`poster="https://cdn.test/x.jpg"`,
+			`href="https://cdn.test/story"`,
 			`src="https://site.test/blog/media/100%25.jpg"`,
 			`srcset="https://site.test/blog/media/100%25.jpg 1x, https://site.test/blog/media/100%25%20large.jpg 2x"`,
 		} {

@@ -38,7 +38,7 @@ import (
 //
 // The build leaves a manifest behind: the list of the files it wrote, so that
 // a clean can remove those files and nothing else.
-func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
+func (s *Site) ExportWith(dir string, drafts bool) (n int, exportErr error) {
 	// a manifest that is not a plain file is refused before anything is
 	// written, not after the whole site is
 	if err := checkManifestFile(dir); err != nil {
@@ -58,7 +58,6 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 	} else if err := s.removeStaleDraftPages(dir); err != nil {
 		return 0, err
 	}
-	n := 0
 	// written holds the files this build wrote, relative to dir.
 	var written []string
 
@@ -103,15 +102,31 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		pageData{Title: "Not here"}); err != nil {
 		return n, err
 	}
+	// Until the manifest is saved, a clean cannot remove new optional files.
+	// On failure, undo those writes and put back any files the writer had.
+	var undo []func() error
+	defer func() {
+		if exportErr == nil {
+			return
+		}
+		for _, restore := range undo {
+			if err := restore(); err != nil {
+				exportErr = errors.Join(exportErr, err)
+			}
+		}
+	}()
 	writeFile := func(name string, body []byte) error {
 		if body == nil {
 			return s.removeStaleFile(dir, name)
 		}
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, body, 0o644); err != nil {
+		restore, err := writeOptionalFile(dir, name, body)
+		if restore != nil {
+			undo = append(undo, restore)
+		}
+		if err != nil {
 			return err
 		}
-		note(path)
+		note(filepath.Join(dir, name))
 		n++
 		return nil
 	}
@@ -295,6 +310,40 @@ func exportTags(posts []*Post, warnf func(string, ...any)) []string {
 		tags = append(tags, p.Tag)
 	}
 	return tags
+}
+
+// writeOptionalFile returns an undo step even if the write only partly succeeds.
+func writeOptionalFile(dir, name string, body []byte) (func() error, error) {
+	path := filepath.Join(dir, name)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err == nil {
+		_, writeErr := f.Write(body)
+		return func() error { return os.Remove(path) }, firstError(writeErr, f.Close())
+	}
+	if !os.IsExist(err) {
+		return nil, err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a plain file", path)
+	}
+	names, err := readManifest(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	if slices.Contains(names, name) {
+		// The previous manifest already covers this file.
+		return nil, os.WriteFile(path, body, 0o644)
+	}
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	restore := func() error { return os.WriteFile(path, old, info.Mode().Perm()) }
+	return restore, os.WriteFile(path, body, 0o644)
 }
 
 func (s *Site) removeStaleFile(dir, name string) error {

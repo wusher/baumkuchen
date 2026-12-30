@@ -272,15 +272,12 @@ func TagPath(tag string) string {
 	return "/tag/" + url.PathEscape(tag)
 }
 
-// AbsoluteURL takes an escaped root path, such as PostPath(slug). Without
-// a public address it returns an empty string. Only a build uses the folder
-// and the chosen form of links.
-func (s *Site) AbsoluteURL(rootPath string, build bool) string {
+// AbsoluteURL returns the published address of an escaped root path.
+// Both the server and the build use the configured base and link style.
+// Without a public address it returns an empty string.
+func (s *Site) AbsoluteURL(rootPath string) string {
 	if s.origin == "" {
 		return ""
-	}
-	if !build {
-		return s.origin + rootPath
 	}
 	if s.links == LinksSlash {
 		rootPath = string(slashLink([]byte(rootPath)))
@@ -526,7 +523,7 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 	data.Site = s.title
 	if data.Path != "" {
 		// Even on the local server, name the page as it will be published.
-		data.Canonical = s.AbsoluteURL(data.Path, true)
+		data.Canonical = s.AbsoluteURL(data.Path)
 	}
 	data.Heading = s.heading
 	data.Description = s.description

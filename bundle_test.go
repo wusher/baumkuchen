@@ -490,8 +490,8 @@ func TestBundledAbsoluteURLs(t *testing.T) {
 		{[]string{"build"}, blog.TagPath("a/b"), "https://example.com/blog/tag/a%2Fb/"},
 		{[]string{"build"}, "/media/x", "https://example.com/blog/media/x"},
 		{[]string{"build", "--links", "bare"}, "/post/x", "https://example.com/blog/post/x"},
-		{[]string{"serve"}, "/post/x", "https://example.com/post/x"},
-		{[]string{"serve", "--url", "http://localhost:8080/"}, "/post/x", "http://localhost:8080/post/x"},
+		{[]string{"serve"}, "/post/x", "https://example.com/blog/post/x/"},
+		{[]string{"serve", "--url", "http://localhost:8080/"}, "/post/x", "http://localhost:8080/blog/post/x/"},
 		{[]string{"build", "--url", "https://other.example"}, "/post/x", "https://other.example/blog/post/x/"},
 		{[]string{"build", "--url="}, "/post/x", ""},
 	} {
@@ -504,8 +504,20 @@ func TestBundledAbsoluteURLs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := site.AbsoluteURL(c.path, cmd.name == "build"); got != c.want {
+		if got := site.AbsoluteURL(c.path); got != c.want {
 			t.Errorf("%v %s: got %q, want %q", c.args, c.path, got, c.want)
+		}
+		if cmd.name == "serve" {
+			ln, err := site.Listen("127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ln.Close()
+			go site.ServeOn(ln)
+			page := fetch(t, "http://"+ln.Addr().String()+c.path)
+			if !strings.Contains(page, `<link rel="canonical" href="`+c.want+`">`) {
+				t.Errorf("%v %s: missing canonical URL %q", c.args, c.path, c.want)
+			}
 		}
 	}
 }

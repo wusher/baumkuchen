@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"image"
+	"image/jpeg"
 	"io"
 	"os"
 	"path/filepath"
@@ -36,7 +38,11 @@ func TestBuildSiteImage(t *testing.T) {
 	t.Chdir(t.TempDir())
 	write(t, settingsName, "url: https://example.org\nbase: /blog\nimage: covers/site.jpg\n")
 	write(t, "posts/x.md", "# X\n\n# Sentence\n\nA line.\n")
-	write(t, "posts/images/covers/site.jpg", "picture")
+	var picture bytes.Buffer
+	if err := jpeg.Encode(&picture, image.NewGray(image.Rect(0, 0, 8, 8)), nil); err != nil {
+		t.Fatal(err)
+	}
+	write(t, "posts/images/covers/site.jpg", picture.String())
 	var stderr bytes.Buffer
 	if code := run([]string{"build"}, io.Discard, &stderr); code != 0 {
 		t.Fatalf("build returned %d, stderr %q", code, stderr.String())

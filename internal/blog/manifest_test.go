@@ -731,3 +731,36 @@ func TestKeepUnlistedSitemap(t *testing.T) {
 		t.Error("clean changed own sitemap")
 	}
 }
+
+func TestLLMSRemoval(t *testing.T) {
+	for _, block := range []bool{false, true} {
+		site, _ := siteWithPosts(t)
+		site.origin, site.llmsEnabled = "https://example.org", true
+		out := t.TempDir()
+		path := filepath.Join(out, "llms.txt")
+		if _, err := site.Export(out); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+		if block {
+			site.blockRobots = true
+		} else {
+			site.llmsEnabled = false
+		}
+		if _, err := site.Export(out); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("expected llms.txt removal with block=%t, got %v", block, err)
+		}
+		write(t, out, "llms.txt", "mine")
+		if _, err := site.Export(out); err != nil {
+			t.Fatal(err)
+		}
+		if readFile(t, path) != "mine" {
+			t.Error("changed an unlisted llms.txt")
+		}
+	}
+}

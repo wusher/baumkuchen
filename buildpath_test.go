@@ -462,3 +462,25 @@ func TestTwoBuildsAreByteIdentical(t *testing.T) {
 		}
 	}
 }
+
+func TestCleanRemovesLLMS(t *testing.T) {
+	posts := writing(t)
+	out := filepath.Join(t.TempDir(), "site")
+	config := filepath.Join(posts, settingsName)
+	write(t, config, "llms: true\nurl: https://example.org\nbase: /blog\n")
+	if code, _, stderr := buildWith(t, "build", posts, "-o", out); code != 0 {
+		t.Fatal(stderr)
+	}
+	path := filepath.Join(out, "llms.txt")
+	body, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(body), "https://example.org/blog/post/one") {
+		t.Fatalf("expected llms.txt with the configured address, got %s, %v", body, err)
+	}
+	write(t, config, "llms: false\n")
+	if code, _, stderr := buildWith(t, "build", posts, "-o", out, "--clean"); code != 0 {
+		t.Fatal(stderr)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("expected --clean to remove llms.txt, got %v", err)
+	}
+}

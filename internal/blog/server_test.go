@@ -895,3 +895,30 @@ func TestRobotsReloadsPostsWithoutPageRequest(t *testing.T) {
 	}
 	t.Error("/robots.txt did not reload the posts")
 }
+
+func TestServeLLMS(t *testing.T) {
+	site, _ := siteWithPosts(t)
+	site.origin, site.base = "https://example.org", "/blog"
+	handler := site.routes()
+	get := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/llms.txt", nil))
+		return rec
+	}
+	if got := get().Code; got != http.StatusNotFound {
+		t.Errorf("disabled llms.txt returned %d", got)
+	}
+	site.llmsEnabled = true
+	out := t.TempDir()
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	rec := get()
+	if rec.Code != http.StatusOK || rec.Body.String() != readFile(t, filepath.Join(out, "llms.txt")) {
+		t.Errorf("llms.txt differs from build, got %d %s", rec.Code, rec.Body)
+	}
+	site.blockRobots = true
+	if got := get().Code; got != http.StatusNotFound {
+		t.Errorf("blocked llms.txt returned %d", got)
+	}
+}

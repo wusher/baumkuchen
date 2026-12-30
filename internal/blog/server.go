@@ -47,6 +47,8 @@ type Config struct {
 	Links string
 	// Robots is the rule for all crawlers. Empty means allow.
 	Robots string
+	// AITraining is the preference for AI training. Empty states none.
+	AITraining string
 	// Title is the name of the site.
 	Title string
 	// Heading is the homepage h1. Empty hides it.
@@ -103,6 +105,7 @@ type Site struct {
 	base        string
 	links       string
 	blockRobots bool
+	aiTraining  string
 	title       string
 	heading     string
 	lang        string
@@ -150,6 +153,9 @@ func New(cfg Config) (*Site, error) {
 		if err := ValidRobots(cfg.Robots); err != nil {
 			return nil, err
 		}
+	}
+	if err := ValidAITraining(cfg.AITraining); err != nil {
+		return nil, err
 	}
 	if cfg.Lang == "" {
 		cfg.Lang = Defaults().Lang
@@ -210,6 +216,7 @@ func New(cfg Config) (*Site, error) {
 		base:            cleanBase(cfg.Base),
 		links:           cfg.Links,
 		blockRobots:     cfg.Robots == RobotsBlock,
+		aiTraining:      cfg.AITraining,
 		title:           cfg.Title,
 		heading:         cfg.Heading,
 		lang:            cfg.Lang,
@@ -357,6 +364,12 @@ func (s *Site) robotsText(hasSitemap bool) []byte {
 		return []byte("User-agent: *\nDisallow: /\n")
 	}
 	body := "User-agent: *\nAllow: /\n"
+	switch s.aiTraining {
+	case AITrainingBlock:
+		body += "Content-Usage: train-ai=n\n"
+	case AITrainingAllow:
+		body += "Content-Usage: train-ai=y\n"
+	}
 	if hasSitemap {
 		body += "Sitemap: " + s.AbsoluteURL("/") + "sitemap.xml\n"
 	}

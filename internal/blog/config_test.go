@@ -278,3 +278,30 @@ func TestLanguageAndAuthorSettings(t *testing.T) {
 		t.Errorf("New gave %v, want an error naming lang", err)
 	}
 }
+
+func TestValidAITraining(t *testing.T) {
+	if Defaults().AITraining != "" {
+		t.Error("the default should state no preference")
+	}
+	for _, value := range []string{"", "allow", "block"} {
+		if err := ValidAITraining(value); err != nil {
+			t.Error(err)
+		}
+	}
+	file, err := Load([]byte("ai_training: block\n"))
+	if err != nil || file.AITraining != "block" {
+		t.Fatalf("load: %v %q", err, file.AITraining)
+	}
+	const want = `ai_training: "maybe" is not one of allow, block`
+	_, loadErr := Load([]byte("ai_training: maybe\n"))
+	_, newErr := New(Config{AITraining: "maybe"})
+	for name, err := range map[string]error{
+		"ValidAITraining": ValidAITraining("maybe"),
+		"Load":            loadErr,
+		"New":             newErr,
+	} {
+		if err == nil || err.Error() != want {
+			t.Errorf("%s gave %v, want %s", name, err, want)
+		}
+	}
+}

@@ -930,3 +930,25 @@ func TestExportCanonical(t *testing.T) {
 		})
 	}
 }
+
+func TestExportAITraining(t *testing.T) {
+	site, _ := siteWithPosts(t)
+	const allow = "User-agent: *\nAllow: /\n"
+	for _, tc := range []struct {
+		training string
+		want     string
+	}{
+		{"", allow},
+		{"block", allow + "Content-Usage: train-ai=n\n"},
+		{"allow", allow + "Content-Usage: train-ai=y\n"},
+	} {
+		site.aiTraining = tc.training
+		out := t.TempDir()
+		if _, err := site.ExportWith(out, true); err != nil {
+			t.Fatal(err)
+		}
+		if got := readFile(t, filepath.Join(out, "robots.txt")); got != tc.want {
+			t.Errorf("ai_training %q wrote %q, want %q", tc.training, got, tc.want)
+		}
+	}
+}

@@ -47,6 +47,8 @@ type File struct {
 	Links string `yaml:"links"`
 	// Robots tells crawlers whether they may visit the site.
 	Robots string `yaml:"robots"`
+	// AITraining tells crawlers whether they may use the writing for AI training.
+	AITraining string `yaml:"ai_training"`
 	// Addr is where the server listens.
 	Addr string `yaml:"addr"`
 }
@@ -197,6 +199,9 @@ func Load(raw []byte) (File, error) {
 	if err := ValidLang(file.Lang); err != nil {
 		return Defaults(), err
 	}
+	if err := ValidAITraining(file.AITraining); err != nil {
+		return Defaults(), err
+	}
 	origin, err := cleanURL(file.URL)
 	if err != nil {
 		return Defaults(), err
@@ -271,4 +276,18 @@ func ValidRobots(v string) error {
 		return nil
 	}
 	return fmt.Errorf("robots: %q is not one of allow, block", v)
+}
+
+const (
+	AITrainingAllow = "allow"
+	AITrainingBlock = "block"
+)
+
+// ValidAITraining checks the preference for AI training.
+func ValidAITraining(v string) error {
+	switch v {
+	case "", AITrainingAllow, AITrainingBlock:
+		return nil
+	}
+	return fmt.Errorf("ai_training: %q is not one of allow, block", v)
 }

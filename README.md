@@ -242,6 +242,7 @@ so the file can be short, or missing altogether.
     base:  /baumkuchen     # the folder it is published in; empty for the root
     links: bare            # bare (/post/x) or slash (/post/x/)
     robots: allow          # allow or block all crawlers
+    ai_training:           # allow or block AI training, or leave empty
     addr:  127.0.0.1:8080  # where the server listens
 
 Leave `url` empty (the default) to skip tags and files that need absolute
@@ -673,6 +674,16 @@ The server answers at `/robots.txt` and the build writes the same file.
 By default, `robots: allow` lets all crawlers visit. To ask them to stay
 away, set `robots: block` in `baumkuchen.yml` or use `build --robots block`
 for one build. Only `allow` and `block` are accepted.
+
+To let search engines visit but ask crawlers to leave your writing out of
+AI training, set `ai_training: block` in `baumkuchen.yml`. This adds
+`Content-Usage: train-ai=n` after `Allow: /`. With `ai_training: allow`,
+the line reads `Content-Usage: train-ai=y`. Leave the setting empty or
+omit it to state no preference. With `robots: block`, the program writes
+no `Content-Usage` line.
+
+`Content-Usage` comes from an [IETF draft](https://datatracker.ietf.org/doc/draft-ietf-aipref-attach/).
+It is not yet a standard. A crawler can ignore the request.
 
 With `url` set and crawlers allowed, the build and the server also give
 `sitemap.xml`. Its address is the last line of `robots.txt`. It lists the

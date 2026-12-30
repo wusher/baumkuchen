@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"image"
+	"image/png"
 	"io"
 	"io/fs"
 	"net/http"
@@ -155,6 +157,11 @@ func TestTheBundleCarriesThePictureOnTheTab(t *testing.T) {
 	site := t.TempDir()
 	write(t, filepath.Join(site, settingsName), "title: The Inside One\nfavicon: icon.svg\n")
 	write(t, filepath.Join(site, "icon.svg"), icon)
+	var touch bytes.Buffer
+	if err := png.Encode(&touch, image.NewGray(image.Rect(0, 0, 192, 192))); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(site, "apple-touch-icon.png"), touch.String())
 	write(t, filepath.Join(site, "mine.md"),
 		"---\ndate: 2026-01-02\n---\n\n# Mine\n\n# Sentence\n\nA line.\n")
 	out := filepath.Join(t.TempDir(), "bundle")
@@ -208,6 +215,9 @@ func TestTheBundleCarriesThePictureOnTheTab(t *testing.T) {
 	}
 	defer ln.Close()
 	go made.ServeOn(ln)
+	if fetch(t, "http://"+ln.Addr().String()+"/apple-touch-icon.png") != touch.String() {
+		t.Error("the bundled site did not serve the original touch icon")
+	}
 	got := fetch(t, "http://"+ln.Addr().String()+"/favicon.svg")
 	if got != icon {
 		t.Errorf("the picture at the address is %q, want the one of the writer", got)

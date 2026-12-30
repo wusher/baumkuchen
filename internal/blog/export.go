@@ -101,7 +101,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		pageData{Title: "Not here"}); err != nil {
 		return n, err
 	}
-	writeXML := func(name string, body []byte) error {
+	writeFile := func(name string, body []byte) error {
 		if body == nil {
 			return s.removeStaleFile(dir, name)
 		}
@@ -116,24 +116,24 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 	if s.origin == "" {
 		s.say("no url set, skipping sitemap.xml")
 	}
-	if err := writeXML("sitemap.xml", sitemap); err != nil {
+	if err := writeFile("sitemap.xml", sitemap); err != nil {
 		return n, err
 	}
-	if err := writeXML("feed.xml", feed); err != nil {
+	if err := writeFile("feed.xml", feed); err != nil {
 		return n, err
 	}
-	robots := filepath.Join(dir, "robots.txt")
-	if err := os.WriteFile(robots, s.robotsText(sitemap != nil), 0o644); err != nil {
+	if err := writeFile("robots.txt", s.robotsText(sitemap != nil)); err != nil {
 		return n, err
 	}
-	note(robots)
-	n++
-	if s.favicon.name != "" {
-		if err := os.WriteFile(filepath.Join(dir, s.favicon.name), s.favicon.data, 0o644); err != nil {
-			return n, err
+	if err := writeFile(webmanifestName, s.webmanifest); err != nil {
+		return n, err
+	}
+	for _, icon := range []favicon{s.favicon, s.touchIcon} {
+		if icon.name != "" {
+			if err := writeFile(icon.name, icon.data); err != nil {
+				return n, err
+			}
 		}
-		note(filepath.Join(dir, s.favicon.name))
-		n++
 	}
 	for _, p := range posts {
 		path := filepath.Join(dir, "post", p.Slug, "index.html")

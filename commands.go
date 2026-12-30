@@ -639,6 +639,10 @@ func (w *work) bundle() error {
 	if err != nil {
 		return err
 	}
+	// The bundle already carries every visible file beside the posts.
+	if _, err := blog.ReadTouchIcon(content.NewDir(folder)); err != nil {
+		return err
+	}
 	extra := map[string][]byte{bundle.Root + "/" + settingsName: set.bytes}
 	// the picture on the tab travels inside the program as well
 	icon, iconName, err := w.bundleIcon(set)

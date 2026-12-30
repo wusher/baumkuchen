@@ -42,26 +42,36 @@ func (s *Site) postImage(p *Post) (string, string) {
 			if len(tag) < 5 || !strings.EqualFold(tag[:4], "<img") || !isSpace(tag[4]) {
 				continue
 			}
-			var src, alt string
+			var src, srcset, alt string
 			for _, m := range markupAttr.FindAllStringSubmatch(tag, -1) {
 				value := html.UnescapeString(m[2] + m[3] + m[4])
 				switch strings.ToLower(m[1]) {
 				case "src":
 					src = strings.TrimSpace(value)
+				case "srcset":
+					srcset = value
 				case "alt":
 					alt = value
 				}
 			}
-			ref, local := strings.CutPrefix(src, "/media/")
-			if !local {
-				continue
-			}
-			name := pictureName(ref)
-			if p.Image != "" && name != p.Image {
-				continue
-			}
-			if shareImageName(name) && s.hasImage(name) {
-				return name, alt
+			// The srcset is only read when the src gives no usable picture.
+			candidates := []string{src}
+			rewriteSrcset([]byte(srcset), func(u []byte) []byte {
+				candidates = append(candidates, strings.TrimSpace(string(u)))
+				return u
+			})
+			for _, candidate := range candidates {
+				ref, local := strings.CutPrefix(candidate, "/media/")
+				if !local {
+					continue
+				}
+				name := pictureName(ref)
+				if p.Image != "" && name != p.Image {
+					continue
+				}
+				if shareImageName(name) && s.hasImage(name) {
+					return name, alt
+				}
 			}
 		}
 	}

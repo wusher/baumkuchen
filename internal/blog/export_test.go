@@ -1280,10 +1280,15 @@ func TestExportReplacesPageAssetAndMediaLinks(t *testing.T) {
 // A folder of the build that is a link to somewhere else is never written
 // through: the export is refused, names the link, and the files outside stay.
 func TestExportDoesNotWriteThroughALinkedFolder(t *testing.T) {
-	for _, folder := range []string{"static", "media", "post/open"} {
+	for _, folder := range []string{"static", "static/fonts", "media", "media/trip", "post/open", "tag/earth"} {
 		t.Run(folder, func(t *testing.T) {
 			// arrange
-			site, _ := siteWithPosts(t)
+			site, posts := siteWithPosts(t)
+			trip := filepath.Join(posts, "images", "trip")
+			if err := os.Mkdir(trip, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			write(t, trip, "pic.jpg", "trip")
 			out := t.TempDir()
 			outside := t.TempDir()
 			names := []string{"style.css", "pic.jpg", "index.html"}
@@ -1306,6 +1311,14 @@ func TestExportDoesNotWriteThroughALinkedFolder(t *testing.T) {
 			for _, err := range []error{err1, err2} {
 				if err == nil || !strings.Contains(err.Error(), link) {
 					t.Errorf("the export must fail and name %s, got %v", link, err)
+				} else if !strings.Contains(err.Error(), "Remove the link") || strings.Contains(err.Error(), "--clean") {
+					t.Errorf("expected advice to remove the link only, got %v", err)
+				}
+			}
+			for path := link; path != out; path = filepath.Dir(path) {
+				entries, err := os.ReadDir(filepath.Dir(path))
+				if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(path) {
+					t.Errorf("want only %s, got %v, %v", path, entries, err)
 				}
 			}
 			entries, err := os.ReadDir(outside)
@@ -1320,6 +1333,13 @@ func TestExportDoesNotWriteThroughALinkedFolder(t *testing.T) {
 				if err != nil || string(b) != "outside "+name {
 					t.Errorf("%s outside was changed: %q, %v", name, b, err)
 				}
+			}
+
+			if err := os.Remove(link); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := site.Export(out); err != nil {
+				t.Fatalf("export after removing the link: %v", err)
 			}
 		})
 	}

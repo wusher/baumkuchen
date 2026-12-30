@@ -54,8 +54,35 @@ func (s *Site) ExportWith(dir string, drafts bool) (n int, exportErr error) {
 	posts := s.store.Published()
 	if drafts {
 		posts = s.store.Index()
-	} else if err := s.removeStaleDraftPages(dir); err != nil {
+	}
+	// Check every destination before writing files or removing stale pages.
+	tags := exportTags(posts, s.warnf)
+	for _, p := range posts {
+		if err := checkBuildFolder(dir, filepath.Join(dir, "post", p.Slug)); err != nil {
+			return 0, err
+		}
+	}
+	for _, tag := range tags {
+		if err := checkBuildFolder(dir, filepath.Join(dir, "tag", tag)); err != nil {
+			return 0, err
+		}
+	}
+	assets, err := fs.Sub(s.static, "static")
+	if err != nil {
 		return 0, err
+	}
+	staticFiles, err := buildFileNames(dir, "static", assets)
+	if err != nil {
+		return 0, err
+	}
+	pictures, err := buildFileNames(dir, "media", s.media)
+	if err != nil {
+		return 0, err
+	}
+	if !drafts {
+		if err := s.removeStaleDraftPages(dir); err != nil {
+			return 0, err
+		}
 	}
 	// written holds the files this build wrote, relative to dir.
 	var written []string
@@ -70,7 +97,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (n int, exportErr error) {
 	}
 
 	// Read share picture sizes from the finished files, after resizing.
-	n, err = s.exportPictures(dir, note)
+	n, err = s.exportPictures(dir, pictures, note)
 	if err != nil {
 		return n, err
 	}
@@ -176,7 +203,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (n int, exportErr error) {
 
 	// one page for each distinct tag the exported posts carry, with the
 	// content the server gives at /tag/<tag>
-	for _, tag := range exportTags(posts, s.warnf) {
+	for _, tag := range tags {
 		var match []*Post
 		for _, p := range posts {
 			if p.Tag == tag {
@@ -191,17 +218,10 @@ func (s *Site) ExportWith(dir string, drafts bool) (n int, exportErr error) {
 	}
 
 	// the stylesheet and the script, out of the files built into the binary
-	assets, err := fs.Sub(s.static, "static")
-	if err != nil {
-		return n, err
-	}
-	err = fs.WalkDir(assets, ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
+	for _, name := range staticFiles {
 		b, err := fs.ReadFile(assets, name)
 		if err != nil {
-			return err
+			return n, err
 		}
 		if name == "style.css" {
 			s.templatesMu.RLock()
@@ -210,17 +230,13 @@ func (s *Site) ExportWith(dir string, drafts bool) (n int, exportErr error) {
 		}
 		out := filepath.Join(dir, "static", filepath.FromSlash(name))
 		if err := makeBuildFolder(dir, filepath.Dir(out)); err != nil {
-			return err
+			return n, err
 		}
 		if err := replaceBuildFile(out, b); err != nil {
-			return err
+			return n, err
 		}
 		note(out)
 		n++
-		return nil
-	})
-	if err != nil {
-		return n, err
 	}
 
 	if err := writeManifest(dir, written); err != nil {
@@ -229,52 +245,56 @@ func (s *Site) ExportWith(dir string, drafts bool) (n int, exportErr error) {
 	return n, nil
 }
 
-func (s *Site) exportPictures(dir string, note func(string)) (int, error) {
-	// the pictures, which live beside the posts and are served at /media/.
-	// The folder inside the images folder is walked too, so a picture in a
-	// folder of its own is copied with the folder it lives in.
-	var pictures int
-	var before, after int64
-	err := fs.WalkDir(s.media, ".", func(name string, d fs.DirEntry, err error) error {
+// buildFileNames lists the files to copy and checks their destination folders.
+// Only media may be absent, and hidden pictures and folders stay private.
+func buildFileNames(dir, folder string, source fs.FS) ([]string, error) {
+	var names []string
+	err := fs.WalkDir(source, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
-			// only the images folder itself being absent is optional; a
-			// missing entry below it is a real failure, and is named
-			if name == "." && errors.Is(err, fs.ErrNotExist) {
+			if folder == "media" && name == "." && errors.Is(err, fs.ErrNotExist) {
 				return fs.SkipAll
 			}
 			return err
 		}
-		hidden := name != "." && strings.HasPrefix(d.Name(), ".")
-		if d.IsDir() {
-			if hidden {
-				// a hidden folder is not walked, so nothing in it is published
+		if folder == "media" && name != "." && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		if hidden {
+		if d.IsDir() {
 			return nil
 		}
+		out := filepath.Join(dir, folder, filepath.FromSlash(name))
+		if err := checkBuildFolder(dir, filepath.Dir(out)); err != nil {
+			return err
+		}
+		names = append(names, name)
+		return nil
+	})
+	return names, err
+}
+
+func (s *Site) exportPictures(dir string, names []string, note func(string)) (int, error) {
+	var pictures int
+	var before, after int64
+	for _, name := range names {
 		data, err := fs.ReadFile(s.media, name)
 		if err != nil {
-			return fmt.Errorf("picture %s: %w", name, err)
+			return pictures, fmt.Errorf("picture %s: %w", name, err)
 		}
 		to := filepath.Join(dir, "media", filepath.FromSlash(name))
 		if err := makeBuildFolder(dir, filepath.Dir(to)); err != nil {
-			return err
+			return pictures, err
 		}
 		src, dst, err := optimizeImageBytes(data, to)
 		if err != nil {
-			return fmt.Errorf("picture %s: %w", name, err)
+			return pictures, fmt.Errorf("picture %s: %w", name, err)
 		}
 		before += src
 		after += dst
 		pictures++
-		note(filepath.Join(dir, "media", filepath.FromSlash(name)))
-		return nil
-	})
-	if err != nil {
-		return pictures, err
+		note(to)
 	}
 	// a site with no picture is not an error: there is nothing to copy, and
 	// the build is still a build, so it still leaves its list behind

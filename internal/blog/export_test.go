@@ -904,3 +904,24 @@ func TestExportRobots(t *testing.T) {
 		}
 	}
 }
+
+func TestExportCanonical(t *testing.T) {
+	for links, suffix := range map[string]string{LinksBare: "", LinksSlash: "/"} {
+		t.Run(links, func(t *testing.T) {
+			site, _ := siteWithPosts(t)
+			site.origin, site.base, site.links = "https://x.org", "/blog", links
+			out := t.TempDir()
+			if _, err := site.Export(out); err != nil {
+				t.Fatal(err)
+			}
+			for file, want := range map[string]string{
+				"index.html":           "https://x.org/blog/",
+				"post/open/index.html": "https://x.org/blog/post/open" + suffix,
+				"tag/earth/index.html": "https://x.org/blog/tag/earth" + suffix,
+				"404.html":             "",
+			} {
+				checkCanonical(t, readFile(t, filepath.Join(out, file)), want)
+			}
+		})
+	}
+}

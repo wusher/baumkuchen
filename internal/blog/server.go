@@ -233,6 +233,9 @@ func (s *Site) Incomplete() []*Post { return s.store.Incomplete() }
 type pageData struct {
 	Title string
 	Post  *Post
+	// Path is the escaped root path. A missing page has no address.
+	Path      string
+	Canonical string
 	// Pinned holds the pages that sit above the posts; Posts holds the rest.
 	// The index puts a line between the two.
 	Pinned []*Post
@@ -288,6 +291,7 @@ func (s *Site) AbsoluteURL(rootPath string, build bool) string {
 // withTag marks a page as the page of one tag. The server and the export
 // both use it, so the heading and the title come out the same in both.
 func (d pageData) withTag(tag string) pageData {
+	d.Path = TagPath(tag)
 	d.TagName = tag
 	d.Title = tag
 	return d
@@ -520,6 +524,10 @@ func filesVersion(files fs.FS, pattern string) (string, error) {
 func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 	data.Year = time.Now().Year()
 	data.Site = s.title
+	if data.Path != "" {
+		// Even on the local server, name the page as it will be published.
+		data.Canonical = s.AbsoluteURL(data.Path, true)
+	}
 	data.Heading = s.heading
 	data.Description = s.description
 	data.NoIndex = s.blockRobots || name == "404.html" || (data.Post != nil && data.Post.Draft)
@@ -647,6 +655,7 @@ func (s *Site) handleIndex(w http.ResponseWriter, r *http.Request) {
 	s.reload()
 	pinned, rest := splitPinned(s.visible())
 	s.render(w, http.StatusOK, "index.html", pageData{
+		Path:   "/",
 		Title:  s.title,
 		Pinned: pinned,
 		Posts:  rest,
@@ -697,7 +706,7 @@ func (s *Site) handlePost(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w)
 		return
 	}
-	s.render(w, http.StatusOK, "post.html", pageData{Title: p.Title, Post: p, Color: p.Color})
+	s.render(w, http.StatusOK, "post.html", pageData{Path: PostPath(p.Slug), Title: p.Title, Post: p, Color: p.Color})
 }
 
 func (s *Site) notFound(w http.ResponseWriter) {

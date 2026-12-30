@@ -190,22 +190,30 @@ func Load(raw []byte) (File, error) {
 
 // cleanURL accepts an origin with or without its final slash.
 func cleanURL(value string) (string, error) {
+	if err := ValidURL(value); err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(value, "/"), nil
+}
+
+// ValidURL accepts an empty setting or the public origin of the site.
+func ValidURL(value string) error {
 	if value == "" {
-		return "", nil
+		return nil
 	}
 	invalid := errors.New("url: give an http or https origin such as https://example.com. Use base for a folder")
 	u, err := url.Parse(value)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
 		u.Hostname() == "" || u.User != nil || strings.HasSuffix(u.Host, ":") ||
 		(u.Path != "" && u.Path != "/") || strings.ContainsAny(value, "?#") {
-		return "", invalid
+		return invalid
 	}
 	if port := u.Port(); port != "" {
 		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
-			return "", invalid
+			return invalid
 		}
 	}
-	return strings.TrimSuffix(value, "/"), nil
+	return nil
 }
 
 // The forms a link can take in a build.

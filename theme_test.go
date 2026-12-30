@@ -21,6 +21,9 @@ func TestThemeColorsMatchThePaperBeforePaint(t *testing.T) {
 	if !ok || !strings.Contains(after, `</script>`) || strings.Contains(before, `rel="stylesheet"`) {
 		t.Fatal("the theme script must run before the stylesheet")
 	}
+	if !regexp.MustCompile(`<html\b[^>]*\sdata-theme="auto"`).MatchString(before) {
+		t.Error("the page must start in auto before the theme script runs")
+	}
 	if !strings.Contains(before, `<meta name="color-scheme" content="light dark">`) {
 		t.Error("missing light and dark color schemes before the theme script")
 	}

@@ -20,10 +20,9 @@
       scheme.content = theme === 'auto' ? 'light dark' : theme;
     }
 
-    try {
-      var stored = localStorage.getItem('theme');
-      if (stored === 'light' || stored === 'dark') apply(stored);
-    } catch (e) {}
+    var stored;
+    try { stored = localStorage.getItem('theme'); } catch (e) {}
+    apply(stored === 'light' || stored === 'dark' ? stored : 'auto');
     return apply;
   })();
 </script>

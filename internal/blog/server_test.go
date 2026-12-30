@@ -612,3 +612,52 @@ func TestPageHidesAllDepthsButTheFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestRobots(t *testing.T) {
+	_, dir := siteWithPosts(t)
+	root := os.DirFS("../..")
+	for _, tc := range []struct {
+		rule string
+		body string
+	}{
+		{"", "User-agent: *\nAllow: /\n"},
+		{"allow", "User-agent: *\nAllow: /\n"},
+		{"block", "User-agent: *\nDisallow: /\n"},
+	} {
+		t.Run(tc.rule, func(t *testing.T) {
+			site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Robots: tc.rule})
+			if err != nil {
+				t.Fatal(err)
+			}
+			handler := site.routes()
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))
+			if rec.Code != http.StatusOK || rec.Body.String() != tc.body {
+				t.Errorf("/robots.txt gave %d %q, want 200 %q", rec.Code, rec.Body.String(), tc.body)
+			}
+			if got := rec.Header().Get("Content-Type"); got != "text/plain; charset=utf-8" {
+				t.Errorf("/robots.txt content type is %q", got)
+			}
+
+			const meta = `<meta name="robots" content="noindex, nofollow">`
+			for _, path := range []string{"/", "/post/open", "/tag/earth", "/post/hidden", "/missing"} {
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+				status := http.StatusOK
+				if path == "/missing" {
+					status = http.StatusNotFound
+				}
+				if rec.Code != status {
+					t.Errorf("%s gave %d, want %d", path, rec.Code, status)
+				}
+				want := tc.rule == "block" || path == "/post/hidden" || path == "/missing"
+				if want && !strings.Contains(rec.Body.String(), meta) {
+					t.Errorf("%s is missing %s", path, meta)
+				}
+				if !want && strings.Contains(rec.Body.String(), `name="robots"`) {
+					t.Errorf("%s has an unexpected robots tag", path)
+				}
+			}
+		})
+	}
+}

@@ -237,6 +237,7 @@ so the file can be short, or missing altogether.
     dist:  dist            # where the built site is written
     base:  /baumkuchen     # the folder it is published in; empty for the root
     links: bare            # bare (/post/x) or slash (/post/x/)
+    robots: allow          # allow or block all crawlers
     addr:  127.0.0.1:8080  # where the server listens
 
 A flag beats the file, and only a flag you actually gave:
@@ -544,6 +545,7 @@ deploy:
     dist/index.html
     dist/post/<slug>/index.html
     dist/404.html
+    dist/robots.txt
     dist/static/style.css   app.js
     dist/static/fonts/*
     dist/media/*
@@ -620,6 +622,20 @@ or `build --links slash`. With `bare` (the default) the links are
 `/tag/<tag>/`, in the cards, the tag links, the pinned pages, the links
 between posts and `404.html`. `base` still applies (`/blog/post/<slug>/`).
 Any other value stops the build. `serve` answers both forms.
+
+### Crawlers
+
+The server answers at `/robots.txt` and the build writes the same file.
+By default, `robots: allow` lets all crawlers visit. To ask them to stay
+away, set `robots: block` in `baumkuchen.yml` or use `build --robots block`
+for one build. Only `allow` and `block` are accepted.
+
+Crawlers look for `robots.txt` only at the root of the host. On a GitHub
+project page at `/baumkuchen/`, they miss `/baumkuchen/robots.txt`. So
+`block` also puts `<meta name="robots" content="noindex, nofollow">` on
+every page. With `allow`, only draft pages and the 404 page carry that tag.
+
+`robots.txt` is a request, not a lock. Anyone can still read the pages.
 
 ## Publishing
 

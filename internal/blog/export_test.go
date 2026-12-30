@@ -874,3 +874,33 @@ func TestRemoveManifestLeavesTheSite(t *testing.T) {
 		t.Errorf("index.html: %v", err)
 	}
 }
+
+func TestExportRobots(t *testing.T) {
+	site, _ := siteWithPosts(t)
+	site.base = "/baumkuchen"
+	for _, block := range []bool{false, true} {
+		site.blockRobots = block
+		out := t.TempDir()
+		if _, err := site.ExportWith(out, true); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(out, "robots.txt")
+		rec := httptest.NewRecorder()
+		site.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))
+		if got := readFile(t, path); got != rec.Body.String() {
+			t.Errorf("build wrote %q, server gave %q", got, rec.Body.String())
+		}
+		for _, name := range []string{"index.html", "404.html", "post/hidden/index.html"} {
+			page := readFile(t, filepath.Join(out, name))
+			if strings.Contains(page, `<meta name="robots" content="noindex, nofollow">`) != (block || name != "index.html") {
+				t.Errorf("wrong robots tag in %s with block=%t", name, block)
+			}
+		}
+		if err := CleanBuild(out); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("expected robots.txt to be gone after clean, got %v", err)
+		}
+	}
+}

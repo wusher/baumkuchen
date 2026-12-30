@@ -554,3 +554,53 @@ func TestInvalidSiteURL(t *testing.T) {
 		}
 	}
 }
+
+// A bundle that turns llms on without a public address would fail at start,
+// so it is refused when it is made and nothing is written.
+func TestTheBundleRefusesLLMSWithoutURL(t *testing.T) {
+	// arrange
+	site := t.TempDir()
+	write(t, filepath.Join(site, settingsName), "llms: true\n")
+	write(t, filepath.Join(site, "mine.md"),
+		"---\ndate: 2026-01-02\n---\n\n# Mine\n\n# Sentence\n\nA line.\n")
+	out := filepath.Join(t.TempDir(), "bundle")
+	t.Chdir(site)
+
+	// act
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"bundle", ".", "-o", out}, &stdout, &stderr)
+
+	// assert
+	if code != 1 {
+		t.Fatalf("the code is %d, want 1 (the error stream said: %s)", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "llms") || !strings.Contains(stderr.String(), "url") {
+		t.Errorf("the message does not name both settings: %q", stderr.String())
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("the bundle was written")
+	}
+}
+
+// With a url the bundle is made.
+func TestTheBundleAcceptsLLMSWithURL(t *testing.T) {
+	// arrange
+	site := t.TempDir()
+	write(t, filepath.Join(site, settingsName), "llms: true\nurl: https://example.com\n")
+	write(t, filepath.Join(site, "mine.md"),
+		"---\ndate: 2026-01-02\n---\n\n# Mine\n\n# Sentence\n\nA line.\n")
+	out := filepath.Join(t.TempDir(), "bundle")
+	t.Chdir(site)
+
+	// act
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"bundle", ".", "-o", out}, &stdout, &stderr)
+
+	// assert
+	if code != 0 {
+		t.Fatalf("the code is %d, want 0 (the error stream said: %s)", code, stderr.String())
+	}
+	if _, err := os.Stat(out); err != nil {
+		t.Errorf("the bundle was not written: %v", err)
+	}
+}

@@ -632,6 +632,13 @@ func (w *work) bundle() error {
 	if err != nil {
 		return err
 	}
+	// the settings travel with the bundle, which has no --url to add later
+	if err := blog.ValidURL(set.file.URL); err != nil {
+		return err
+	}
+	if set.file.LLMS && set.file.URL == "" {
+		return errors.New("bundle: llms: true requires url, such as https://example.com")
+	}
 	folder, cleanup, err := w.bundleFolder(set)
 	if err != nil {
 		return err

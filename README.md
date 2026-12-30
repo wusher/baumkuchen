@@ -654,6 +654,16 @@ By default, `robots: allow` lets all crawlers visit. To ask them to stay
 away, set `robots: block` in `baumkuchen.yml` or use `build --robots block`
 for one build. Only `allow` and `block` are accepted.
 
+With `url` set and crawlers allowed, the build and the server also give
+`sitemap.xml`. Its address is the last line of `robots.txt`. It lists the
+index, published posts (including pinned pages) and their tag pages.
+Drafts stay out even with `--drafts`. Only a readable date in a post's
+front matter gives it a `lastmod`. The build stops above 50,000 addresses.
+Without `url` or with `robots: block`, the program skips the sitemap.
+
+If the site is in a folder (`base` is set), submit the sitemap address
+to the search engine by hand, for example
+`https://example.org/baumkuchen/sitemap.xml`.
 Crawlers look for `robots.txt` only at the root of the host. On a GitHub
 project page at `/baumkuchen/`, they miss `/baumkuchen/robots.txt`. So
 `block` also puts `<meta name="robots" content="noindex, nofollow">` on

@@ -155,7 +155,7 @@ func isBuildFile(name string) bool {
 		return false
 	}
 	switch name {
-	case "index.html", "404.html", "robots.txt", "favicon.svg", "favicon.png", "favicon.ico":
+	case "index.html", "404.html", "robots.txt", "sitemap.xml", "favicon.svg", "favicon.png", "favicon.ico":
 		return true
 	}
 	return false

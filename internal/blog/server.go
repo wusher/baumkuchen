@@ -330,11 +330,15 @@ func buildPages(files fs.FS) (map[string]*template.Template, error) {
 	return pages, nil
 }
 
-func (s *Site) robotsText() []byte {
+func (s *Site) robotsText(hasSitemap bool) []byte {
 	if s.blockRobots {
 		return []byte("User-agent: *\nDisallow: /\n")
 	}
-	return []byte("User-agent: *\nAllow: /\n")
+	body := "User-agent: *\nAllow: /\n"
+	if hasSitemap {
+		body += "Sitemap: " + s.AbsoluteURL("/") + "sitemap.xml\n"
+	}
+	return []byte(body)
 }
 
 // routes gives the handler for the whole site. The pictures are served from
@@ -343,7 +347,21 @@ func (s *Site) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/robots.txt", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write(s.robotsText())
+		pages, err := s.sitemapPages()
+		_, _ = w.Write(s.robotsText(err == nil && pages != nil))
+	})
+	mux.HandleFunc("/sitemap.xml", func(w http.ResponseWriter, _ *http.Request) {
+		body, err := s.sitemap()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if body == nil {
+			s.notFound(w)
+			return
+		}
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		_, _ = w.Write(body)
 	})
 	mux.HandleFunc("/static/style.css", s.serveStylesheet)
 	mux.Handle("/static/", filesOnly(s.static))

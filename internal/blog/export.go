@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -19,8 +20,8 @@ import (
 // to the folder; with links set to slash the links end with a slash, for a
 // host that does not. The folder is made if it is not there, and a file that is
 // already there is written over. Removing an old build stays a separate,
-// deliberate step, with one exception: a public build removes the page of a
-// post that is a draft now, because that page would still be served.
+// deliberate step, except for a stale sitemap and the pages of posts
+// that are drafts now, because those pages would still be served.
 //
 // A tag page is written to dir/tag/<tag>/index.html for each distinct,
 // non-empty tag of the exported posts, with the posts and order the server
@@ -39,6 +40,10 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 	// a manifest that is not a plain file is refused before anything is
 	// written, not after the whole site is
 	if err := checkManifestFile(dir); err != nil {
+		return 0, err
+	}
+	sitemap, err := s.sitemap()
+	if err != nil {
 		return 0, err
 	}
 	posts := s.store.Published()
@@ -85,8 +90,23 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		pageData{Title: "Not here"}); err != nil {
 		return n, err
 	}
+	if sitemap != nil {
+		path := filepath.Join(dir, "sitemap.xml")
+		if err := os.WriteFile(path, sitemap, 0o644); err != nil {
+			return n, err
+		}
+		note(path)
+		n++
+	} else {
+		if s.origin == "" {
+			s.say("no url set, skipping sitemap.xml")
+		}
+		if err := s.removeStaleSitemap(dir); err != nil {
+			return n, err
+		}
+	}
 	robots := filepath.Join(dir, "robots.txt")
-	if err := os.WriteFile(robots, s.robotsText(), 0o644); err != nil {
+	if err := os.WriteFile(robots, s.robotsText(sitemap != nil), 0o644); err != nil {
 		return n, err
 	}
 	note(robots)
@@ -107,7 +127,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 
 	// one page for each distinct tag the exported posts carry, with the
 	// content the server gives at /tag/<tag>
-	for _, tag := range s.exportTags(posts) {
+	for _, tag := range exportTags(posts, s.warnf) {
 		var match []*Post
 		for _, p := range posts {
 			if p.Tag == tag {
@@ -219,8 +239,8 @@ func safeTag(tag string) bool {
 }
 
 // exportTags gives the distinct tags, in the order first met, that have a page.
-// An empty tag has none, and an unsafe tag is skipped with a warning.
-func (s *Site) exportTags(posts []*Post) []string {
+// An empty tag has none, and an unsafe tag is skipped. Only the build warns.
+func exportTags(posts []*Post, warnf func(string, ...any)) []string {
 	seen := map[string]bool{}
 	var tags []string
 	for _, p := range posts {
@@ -229,12 +249,43 @@ func (s *Site) exportTags(posts []*Post) []string {
 		}
 		seen[p.Tag] = true
 		if !safeTag(p.Tag) {
-			s.warnf("tag %q has no page: it is not one safe folder name (%s)", p.Tag, p.File)
+			if warnf != nil {
+				warnf("tag %q has no page: it is not one safe folder name (%s)", p.Tag, p.File)
+			}
 			continue
 		}
 		tags = append(tags, p.Tag)
 	}
 	return tags
+}
+
+func (s *Site) removeStaleSitemap(dir string) error {
+	const name = "sitemap.xml"
+	path := filepath.Join(dir, name)
+	if _, err := os.Lstat(path); err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	names, err := readManifest(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if !slices.Contains(names, name) {
+		s.warnf("leaving %s in place because the build manifest does not name it", path)
+		return nil
+	}
+	targets, err := manifestTargets(dir, []string{name})
+	if err != nil {
+		return err
+	}
+	for _, target := range targets {
+		if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 // removeStaleDraftPages keeps a public build from leaving a draft's page

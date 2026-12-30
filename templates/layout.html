@@ -64,6 +64,9 @@
 {{else -}}
 <meta name="twitter:card" content="summary">
 {{end -}}
+{{with .Structured -}}
+<script type="application/ld+json">{{.}}</script>
+{{end -}}
 <link rel="preload" href="{{.Static "fonts/literata.woff2"}}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{.Static "fonts/jost.woff2"}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{.Static "style.css"}}">

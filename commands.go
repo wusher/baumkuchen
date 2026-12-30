@@ -142,6 +142,9 @@ func (w *work) settings() (*settings, error) {
 	if err := blog.ValidRobots(set.file.Robots); err != nil {
 		return nil, err
 	}
+	if err := blog.ValidAITraining(set.file.AITraining); err != nil {
+		return nil, err
+	}
 	// the picture on the tab is told apart by where it was named: a path on
 	// the command line starts in the working folder, and a path in the
 	// settings file starts in the folder the settings file is in
@@ -320,6 +323,7 @@ func (w *work) site(drafts bool) (*blog.Site, error) {
 		Base:          set.file.Base,
 		Links:         set.file.Links,
 		Robots:        set.file.Robots,
+		AITraining:    set.file.AITraining,
 		Title:         set.file.Title,
 		Heading:       set.file.Heading,
 		Lang:          set.file.Lang,

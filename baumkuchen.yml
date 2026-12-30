@@ -43,6 +43,10 @@ base: /baumkuchen
 # Use slash on a host that does not map /post/x to /post/x/index.html.
 # links: slash
 
+# Ask AI crawlers to leave the writing out of training. Leave empty to
+# state no preference.
+# ai_training: block
+
 # where the server listens. The loopback address is the safe first answer: it
 # is the one only this machine can reach, so the drafts are shown. The
 # program answers on any other address with the drafts held back.

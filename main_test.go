@@ -1362,3 +1362,13 @@ func TestBuildLinksFlag(t *testing.T) {
 		t.Error("a failed build wrote the folder")
 	}
 }
+
+func TestBuildRejectsInvalidAITraining(t *testing.T) {
+	path := filepath.Join(t.TempDir(), settingsName)
+	write(t, path, "ai_training: maybe\n")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"build", "--config", path}, &stdout, &stderr)
+	if code == 0 || !strings.Contains(stderr.String(), "ai_training") {
+		t.Errorf("build exited with %d and stderr %q", code, stderr.String())
+	}
+}

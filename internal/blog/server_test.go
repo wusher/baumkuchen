@@ -617,16 +617,26 @@ func TestPageHidesAllDepthsButTheFirst(t *testing.T) {
 func TestRobots(t *testing.T) {
 	_, dir := siteWithPosts(t)
 	root := os.DirFS("../..")
+	const allow = "User-agent: *\nAllow: /\n"
+	const block = "User-agent: *\nDisallow: /\n"
 	for _, tc := range []struct {
-		rule string
-		body string
+		rule     string
+		training string
+		body     string
 	}{
-		{"", "User-agent: *\nAllow: /\n"},
-		{"allow", "User-agent: *\nAllow: /\n"},
-		{"block", "User-agent: *\nDisallow: /\n"},
+		{"", "", allow},
+		{"allow", "", allow},
+		{"block", "", block},
+		{"allow", "block", allow + "Content-Usage: train-ai=n\n"},
+		{"allow", "allow", allow + "Content-Usage: train-ai=y\n"},
+		{"block", "block", block},
+		{"block", "allow", block},
 	} {
-		t.Run(tc.rule, func(t *testing.T) {
-			site, err := New(Config{Content: content.NewDir(dir), Templates: root, Static: root, Robots: tc.rule})
+		t.Run(tc.rule+"/"+tc.training, func(t *testing.T) {
+			site, err := New(Config{
+				Content: content.NewDir(dir), Templates: root, Static: root,
+				Robots: tc.rule, AITraining: tc.training,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

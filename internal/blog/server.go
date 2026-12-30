@@ -51,6 +51,9 @@ type Config struct {
 	Title string
 	// Heading is the homepage h1. Empty hides it.
 	Heading string
+	// Lang and Author apply to every page.
+	Lang   string
+	Author string
 	// Description is the description meta tag of the index. Empty means
 	// DefaultDescription.
 	Description string
@@ -100,6 +103,8 @@ type Site struct {
 	blockRobots bool
 	title       string
 	heading     string
+	lang        string
+	author      string
 	description string
 	favicon     favicon
 	liveReload  bool
@@ -140,6 +145,12 @@ func New(cfg Config) (*Site, error) {
 		if err := ValidRobots(cfg.Robots); err != nil {
 			return nil, err
 		}
+	}
+	if cfg.Lang == "" {
+		cfg.Lang = Defaults().Lang
+	}
+	if err := ValidLang(cfg.Lang); err != nil {
+		return nil, err
 	}
 	// The default is applied here, once, so every page reads one value.
 	description := cfg.Description
@@ -192,6 +203,8 @@ func New(cfg Config) (*Site, error) {
 		blockRobots:     cfg.Robots == RobotsBlock,
 		title:           cfg.Title,
 		heading:         cfg.Heading,
+		lang:            cfg.Lang,
+		author:          cfg.Author,
 		description:     description,
 		favicon:         icon,
 		liveReload:      cfg.LiveReload,
@@ -247,6 +260,8 @@ type pageData struct {
 	Heading string
 	// TagName is the tag a tag page lists. It stands in for Heading.
 	TagName string
+	Lang    string
+	Author  string
 	// Description is the text of the description meta tag.
 	Description string
 	NoIndex     bool
@@ -526,6 +541,8 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 		data.Canonical = s.AbsoluteURL(data.Path)
 	}
 	data.Heading = s.heading
+	data.Lang = s.lang
+	data.Author = s.author
 	data.Description = s.description
 	data.NoIndex = s.blockRobots || name == "404.html" || (data.Post != nil && data.Post.Draft)
 	if data.Post != nil {

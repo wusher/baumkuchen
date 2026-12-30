@@ -229,6 +229,8 @@ written to `build/goreleaser`. To try it without publishing:
 so the file can be short, or missing altogether.
 
     title: Four Depths     # the tab, and the wordmark
+    lang: en               # BCP 47 language tag for every page (default en)
+    author: "Ada Lee"      # plain text for every page. Empty by default, omitting the author meta tag.
     heading: Read deeper  # the homepage heading; omit to hide it
     description: "Read at your depth"
                            # the meta description of the index; a post uses its Sentence

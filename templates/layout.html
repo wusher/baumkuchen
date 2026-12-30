@@ -1,10 +1,13 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-theme="auto"{{if .Color}} data-color="{{.Color}}"{{end}}>
+<html lang="{{.Lang}}" data-theme="auto"{{if .Color}} data-color="{{.Color}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if eq .Title .Site}}{{.Site}}{{else}}{{.Title}} · {{.Site}}{{end}}</title>
 <meta name="description" content="{{.Description}}">
+{{with .Author -}}
+<meta name="author" content="{{.}}">
+{{end -}}
 {{if .NoIndex}}<meta name="robots" content="noindex, nofollow">
 {{end}}{{with .Canonical -}}
 <link rel="canonical" href="{{.}}">

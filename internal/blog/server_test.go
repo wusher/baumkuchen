@@ -774,3 +774,47 @@ func TestSharingTagsWithoutURL(t *testing.T) {
 		})
 	}
 }
+
+func TestServerAndBuildLanguageAndAuthor(t *testing.T) {
+	dir := t.TempDir()
+	postFile(t, dir, "x.md", "", "X")
+	root := os.DirFS("../..")
+	for _, tc := range []struct {
+		lang, author, wantLang, wantAuthor string
+	}{
+		{"", "", "en", ""},
+		{"de", `A "B" C`, "de", `<meta name="author" content="A &#34;B&#34; C">`},
+	} {
+		t.Run(tc.wantLang, func(t *testing.T) {
+			site, err := New(Config{
+				Content: content.NewDir(dir), Templates: root, Static: root,
+				Lang: tc.lang, Author: tc.author,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := t.TempDir()
+			if _, err := site.Export(out); err != nil {
+				t.Fatal(err)
+			}
+			handler := site.routes()
+			for path, file := range map[string]string{"/": "index.html", "/post/x": "post/x/index.html", "/missing": "404.html"} {
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+				for source, page := range map[string]string{"server": rec.Body.String(), "build": readFile(t, filepath.Join(out, file))} {
+					head, _, _ := strings.Cut(page, "</head>")
+					if !strings.Contains(head, `<html lang="`+tc.wantLang+`" data-theme="auto"`) {
+						t.Errorf("%s %s lacks language %q", source, path, tc.wantLang)
+					}
+					if tc.wantAuthor == "" {
+						if strings.Contains(head, `name="author"`) {
+							t.Errorf("%s %s has an unexpected author", source, path)
+						}
+					} else if strings.Count(head, tc.wantAuthor) != 1 {
+						t.Errorf("%s %s should have one %s", source, path, tc.wantAuthor)
+					}
+				}
+			}
+		})
+	}
+}

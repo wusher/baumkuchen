@@ -257,3 +257,24 @@ func TestURLSetting(t *testing.T) {
 		}
 	}
 }
+
+func TestLanguageAndAuthorSettings(t *testing.T) {
+	file := Defaults()
+	if file.Lang != "en" || file.Author != "" {
+		t.Fatalf("default language and author are %q and %q", file.Lang, file.Author)
+	}
+	file.Set("lang", "es-419")
+	file.Set("author", "Ada Lee")
+	got, err := Load([]byte("lang: es-419\nauthor: Ada Lee\n"))
+	if err != nil || got != file || got.Lang != "es-419" || got.Author != "Ada Lee" {
+		t.Fatalf("Load gave %+v, %v. Set gave %+v", got, err, file)
+	}
+	for _, lang := range []string{"", "de_CH", "en US", "de--CH", "é", "en\""} {
+		if _, err := Load([]byte("lang: '" + lang + "'\n")); err == nil || !strings.Contains(err.Error(), "lang") {
+			t.Errorf("lang %q gave %v, want an error naming lang", lang, err)
+		}
+	}
+	if _, err := New(Config{Lang: "en_US"}); err == nil || !strings.Contains(err.Error(), "lang") {
+		t.Errorf("New gave %v, want an error naming lang", err)
+	}
+}

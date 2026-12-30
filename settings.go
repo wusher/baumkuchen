@@ -202,6 +202,12 @@ const starterSettings = `# The settings for this site. Every one of them has a w
 # the name of the site, in the tab and as the wordmark
 title: Four Depths
 
+# the language of every page, as a BCP 47 tag such as en or de-CH
+lang: en
+
+# the author of every page. Leave empty to omit the author meta tag.
+author: ""
+
 # the line under the wordmark
 heading:
 

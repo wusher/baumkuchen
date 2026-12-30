@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -19,6 +20,10 @@ import (
 type File struct {
 	// Title is the name of the site, in the tab and beside every page name.
 	Title string `yaml:"title"`
+	// Lang is the BCP 47 language tag for every page.
+	Lang string `yaml:"lang"`
+	// Author is the name in the author meta tag. Empty hides it.
+	Author string `yaml:"author"`
 	// Heading is the homepage h1. Empty hides it.
 	Heading string `yaml:"heading"`
 	// Description is the text of the description meta tag on the index and on
@@ -52,6 +57,10 @@ func (f *File) Set(name, value string) {
 	switch name {
 	case "title":
 		f.Title = value
+	case "lang":
+		f.Lang = value
+	case "author":
+		f.Author = value
 	case "heading":
 		f.Heading = value
 	case "description":
@@ -102,6 +111,7 @@ const DefaultDescription = "A blog that lets you choose how deep you read: Sente
 func Defaults() File {
 	return File{
 		Title:       "Four Depths",
+		Lang:        "en",
 		Description: DefaultDescription,
 		Posts:       "posts",
 		Dist:        "dist",
@@ -180,12 +190,25 @@ func Load(raw []byte) (File, error) {
 		}
 		return Defaults(), err
 	}
+	if err := ValidLang(file.Lang); err != nil {
+		return Defaults(), err
+	}
 	origin, err := cleanURL(file.URL)
 	if err != nil {
 		return Defaults(), err
 	}
 	file.URL = origin
 	return file, nil
+}
+
+var langTag = regexp.MustCompile(`^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$`)
+
+// ValidLang checks the shape of the tag without looking up registered languages.
+func ValidLang(value string) error {
+	if !langTag.MatchString(value) {
+		return fmt.Errorf("lang: %q is not a language tag. Use a tag such as en or de-CH", value)
+	}
+	return nil
 }
 
 // cleanURL accepts an origin with or without its final slash.

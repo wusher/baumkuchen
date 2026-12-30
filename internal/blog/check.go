@@ -230,6 +230,12 @@ var pictureAttrs = map[string]bool{
 // escapes of the markup are read back before the address is judged.
 func mediaRefs(h string) []string {
 	var out []string
+	add := func(value string) {
+		url := strings.TrimSpace(html.UnescapeString(value))
+		if rest, ok := strings.CutPrefix(url, "/media/"); ok && rest != "" {
+			out = append(out, rest)
+		}
+	}
 	h = markupComment.ReplaceAllString(h, "")
 	for _, tag := range markupTag.FindAllString(h, -1) {
 		for _, m := range markupAttr.FindAllStringSubmatch(tag, -1) {
@@ -238,20 +244,12 @@ func mediaRefs(h string) []string {
 				continue
 			}
 			value := m[2] + m[3] + m[4]
-			value = html.UnescapeString(value)
-			candidates := []string{value}
 			if name == "srcset" {
-				candidates = nil
-				for _, c := range strings.Split(value, ",") {
-					if f := strings.Fields(c); len(f) > 0 {
-						candidates = append(candidates, f[0])
-					}
-				}
-			}
-			for _, c := range candidates {
-				if rest, ok := strings.CutPrefix(strings.TrimSpace(c), "/media/"); ok && rest != "" {
-					out = append(out, rest)
-				}
+				forEachSrcsetURL([]byte(value), func(start, end int) {
+					add(value[start:end])
+				})
+			} else {
+				add(value)
 			}
 		}
 	}

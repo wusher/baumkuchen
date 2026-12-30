@@ -268,3 +268,37 @@ func finding(report Report, kind string) *Finding {
 	}
 	return nil
 }
+
+func TestCheck_SrcsetCommaInURL(t *testing.T) {
+	for _, tc := range []struct {
+		name, srcset string
+	}{
+		{"local", "/media/real,2.png 2x"},
+		{"after data URL", "data:image/png;base64,AAA 1x, /media/real,2.png 2x"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			images := filepath.Join(dir, "images")
+			if err := os.Mkdir(images, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			picture := write(t, images, "real,2.png", "not really a picture")
+			write(t, dir, "one.md",
+				"---\ndate: 2026-01-02\n---\n\n# One\n\n# Sentence\n\n"+
+					`<img srcset="`+tc.srcset+`">`+"\n\n"+
+					"# Paragraph\n\nText.\n\n# Short\n\nText.\n\n# Medium\n\nText.\n\n# Long\n\nText.\n")
+			site := testSite(t, dir)
+
+			if f := finding(site.Check(), KindMissingPicture); f != nil {
+				t.Errorf("a picture that is there is reported missing: %q", f.Message)
+			}
+			if err := os.Remove(picture); err != nil {
+				t.Fatal(err)
+			}
+			got := site.Check().Findings
+			if len(got) != 1 || got[0].Kind != KindMissingPicture || !strings.Contains(got[0].Message, "real,2.png") {
+				t.Errorf("want one missing picture named real,2.png, got %+v", got)
+			}
+		})
+	}
+}

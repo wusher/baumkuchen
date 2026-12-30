@@ -871,7 +871,9 @@ func TestSitemapSeesNewPostWithoutPageRequest(t *testing.T) {
 	}
 }
 
-func TestRobotsSeesSitemapAppearWithoutPageRequest(t *testing.T) {
+// The /robots.txt handler reloads the posts itself: its Sitemap: line depends
+// on the posts (the 50000 limit), so a stale store would give a wrong answer.
+func TestRobotsReloadsPostsWithoutPageRequest(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "posts"), 0o755); err != nil {
 		t.Fatal(err)
@@ -879,14 +881,17 @@ func TestRobotsSeesSitemapAppearWithoutPageRequest(t *testing.T) {
 	site := testSite(t, dir)
 	site.origin = "https://example.org"
 	h := site.routes()
-	get := func(p string) string {
+	get := func(p string) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
-		return rec.Body.String()
 	}
-	_ = get("/robots.txt")
+	get("/robots.txt")
 	postFile(t, dir, "fresh.md", "", "Fresh")
-	if body := get("/robots.txt"); !strings.Contains(body, "Sitemap:") {
-		t.Errorf("robots.txt misses the Sitemap line:\n%s", body)
+	get("/robots.txt")
+	for _, p := range site.store.Published() {
+		if p.Slug == "fresh" {
+			return
+		}
 	}
+	t.Error("/robots.txt did not reload the posts")
 }

@@ -37,9 +37,9 @@ func ReadTouchIcon(src content.Source) ([]byte, error) {
 	return data, nil
 }
 
-func (s *Site) makeWebmanifest() ([]byte, error) {
+func (s *Site) makeWebmanifest(base string) ([]byte, error) {
 	// Only HTML goes through withLinks, so put the base on every address here.
-	root := s.base + "/"
+	root := base + "/"
 	icons := []map[string]string{}
 	for _, icon := range []favicon{s.touchIcon, s.favicon} {
 		if icon.name != "" {

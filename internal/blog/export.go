@@ -132,14 +132,23 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 	if err := writeFile("robots.txt", s.robotsText(sitemap != nil)); err != nil {
 		return n, err
 	}
-	if err := writeFile(webmanifestName, s.webmanifest); err != nil {
+	webmanifest, err := s.makeWebmanifest(s.base)
+	if err != nil {
 		return n, err
 	}
-	for _, icon := range []favicon{s.favicon, s.touchIcon} {
-		if icon.name != "" {
-			if err := writeFile(icon.name, icon.data); err != nil {
-				return n, err
-			}
+	if err := writeFile(webmanifestName, webmanifest); err != nil {
+		return n, err
+	}
+	if err := writeFile(touchIconName, s.touchIcon.data); err != nil {
+		return n, err
+	}
+	for _, name := range []string{"favicon.svg", "favicon.png", "favicon.ico"} {
+		var data []byte
+		if name == s.favicon.name {
+			data = s.favicon.data
+		}
+		if err := writeFile(name, data); err != nil {
+			return n, err
 		}
 	}
 	for _, p := range posts {

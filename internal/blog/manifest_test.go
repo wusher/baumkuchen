@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/wusher/baumkuchen/internal/content"
 )
 
 // The build leaves a manifest behind: the list of the files it wrote, one on
@@ -762,5 +764,52 @@ func TestLLMSRemoval(t *testing.T) {
 		if readFile(t, path) != "mine" {
 			t.Error("changed an unlisted llms.txt")
 		}
+	}
+}
+
+func TestRebuildRemovesStaleIcons(t *testing.T) {
+	posts, out := t.TempDir(), t.TempDir()
+	postFile(t, posts, "one.md", "---\ndate: 2026-01-01\n---\n", "One")
+	touch := pngFile(t, posts, "apple-touch-icon.png", 180, 180)
+	write(t, posts, "favicon.svg", "<svg/>")
+	if _, err := testSite(t, posts).Export(out); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(touch); err != nil {
+		t.Fatal(err)
+	}
+	picture := pngFile(t, posts, "favicon.png", 32, 32)
+	root := os.DirFS("../..")
+	site, err := New(Config{Content: content.NewDir(posts), Templates: root, Static: root, Favicon: "favicon.png"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"apple-touch-icon.png", "favicon.svg"} {
+		if _, err := os.Stat(filepath.Join(out, name)); !os.IsNotExist(err) {
+			t.Errorf("expected %s removal, got %v", name, err)
+		}
+	}
+	if readFile(t, filepath.Join(out, "favicon.png")) != readFile(t, picture) {
+		t.Error("expected the new favicon")
+	}
+}
+
+func TestRebuildKeepsUnlistedIcon(t *testing.T) {
+	site, _ := siteWithPosts(t)
+	out := t.TempDir()
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	path := write(t, out, "favicon.ico", "mine")
+	var warnings strings.Builder
+	site.warn.SetOutput(&warnings)
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, path) != "mine" || strings.Count(warnings.String(), "favicon.ico") != 1 {
+		t.Errorf("expected own icon and one warning, got %q", warnings.String())
 	}
 }

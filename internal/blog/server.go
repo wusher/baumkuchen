@@ -243,7 +243,7 @@ func New(cfg Config) (*Site, error) {
 	if touch != nil {
 		s.touchIcon = favicon{name: touchIconName, mediaType: "image/png", data: touch}
 	}
-	s.webmanifest, err = s.makeWebmanifest()
+	s.webmanifest, err = s.makeWebmanifest("")
 	if err != nil {
 		return nil, err
 	}

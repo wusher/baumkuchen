@@ -18,15 +18,11 @@ func TestWebmanifest(t *testing.T) {
 		postFile(t, posts, "open.md", "---\ndate: 2026-01-02\ntag: earth\n---\n", "Open")
 		root := os.DirFS("../..")
 		cfg := Config{Content: content.NewDir(posts), Templates: root, Static: root, Title: "A & B"}
-		icons := []any{}
 		var picture string
 		if withIcons {
 			cfg.Base = "/blog"
 			picture = readFile(t, pngFile(t, posts, "apple-touch-icon.png", 180, 180))
 			write(t, posts, "favicon.svg", "<svg/>")
-			icons = append(icons,
-				map[string]any{"src": "/blog/apple-touch-icon.png", "type": "image/png"},
-				map[string]any{"src": "/blog/favicon.svg", "type": "image/svg+xml"})
 		}
 		site, err := New(cfg)
 		if err != nil {
@@ -57,21 +53,42 @@ func TestWebmanifest(t *testing.T) {
 			checkLinks(readFile(t, filepath.Join(out, file)), cfg.Base)
 		}
 		w := get("/site.webmanifest")
-		if w.Code != 200 || w.Header().Get("Content-Type") != "application/manifest+json" ||
-			w.Body.String() != readFile(t, filepath.Join(out, "site.webmanifest")) {
-			t.Fatal("expected the same web manifest from the server and build")
+		if w.Code != 200 || w.Header().Get("Content-Type") != "application/manifest+json" {
+			t.Fatalf("unexpected manifest response: %d %v", w.Code, w.Header())
 		}
-		var got map[string]any
-		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
-			t.Fatal(err)
+		checkManifest := func(body, base string) {
+			t.Helper()
+			var got map[string]any
+			if err := json.Unmarshal([]byte(body), &got); err != nil {
+				t.Fatal(err)
+			}
+			icons := []any{}
+			if withIcons {
+				icons = append(icons,
+					map[string]any{"src": base + "/apple-touch-icon.png", "type": "image/png"},
+					map[string]any{"src": base + "/favicon.svg", "type": "image/svg+xml"})
+			}
+			want := map[string]any{
+				"name": cfg.Title, "short_name": cfg.Title, "start_url": base + "/", "scope": base + "/",
+				"display": "browser", "background_color": "#fbfaf7", "theme_color": "#fbfaf7", "icons": icons,
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("got %v, want %v", got, want)
+			}
+			if base == "" {
+				paths := []string{got["start_url"].(string)}
+				for _, icon := range got["icons"].([]any) {
+					paths = append(paths, icon.(map[string]any)["src"].(string))
+				}
+				for _, path := range paths {
+					if code := get(path).Code; code != 200 {
+						t.Errorf("GET %s returned %d", path, code)
+					}
+				}
+			}
 		}
-		want := map[string]any{
-			"name": cfg.Title, "short_name": cfg.Title, "start_url": cfg.Base + "/", "scope": cfg.Base + "/",
-			"display": "browser", "background_color": "#fbfaf7", "theme_color": "#fbfaf7", "icons": icons,
-		}
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("got %v, want %v", got, want)
-		}
+		checkManifest(w.Body.String(), "")
+		checkManifest(readFile(t, filepath.Join(out, "site.webmanifest")), cfg.Base)
 		if withIcons {
 			w := get("/apple-touch-icon.png")
 			if w.Code != 200 || w.Header().Get("Content-Type") != "image/png" || w.Body.String() != picture ||

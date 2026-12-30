@@ -391,6 +391,28 @@ func TestReviewMediaEntities(t *testing.T) {
 	}
 }
 
+func TestReviewNetworkPoster(t *testing.T) {
+	for _, slash := range []bool{false, true} {
+		in := `<video poster="&#47;&Tab;/cdn.example/p.jpg"></video>`
+		if got := string(withLinks([]byte(in), "/blog", slash)); got != in {
+			t.Errorf("slash=%t: got %s, want %s", slash, got, in)
+		}
+		for _, gap := range []string{"\t", "\n", "\r", "&Tab;", "&NewLine;", "&#13;", "\r&Tab;&#10;"} {
+			for _, sep := range []string{"/", `\`, "&sol;", "&bsol;"} {
+				in := `<video poster="/` + gap + sep + `cdn.example/p.jpg"></video>`
+				if got := string(withLinks([]byte(in), "/blog", slash)); got != in {
+					t.Errorf("slash=%t: got %q, want %q", slash, got, in)
+				}
+			}
+		}
+		in = `<video poster="/&Tab;media/p.jpg"></video><img data-src="/ /local.jpg" srcset="/&Tab;1x, /b.jpg 2x">`
+		want := `<video poster="/blog/&Tab;media/p.jpg"></video><img data-src="/blog/ /local.jpg" srcset="/blog/&Tab;1x, /blog/b.jpg 2x">`
+		if got := string(withLinks([]byte(in), "/blog", slash)); got != want {
+			t.Errorf("slash=%t: got %s, want %s", slash, got, want)
+		}
+	}
+}
+
 // The folder is tidied, whatever shape it arrives in.
 func TestCleanBase(t *testing.T) {
 	// arrange

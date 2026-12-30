@@ -690,7 +690,13 @@ func rebase(value []byte, base string) []byte {
 	if c != '/' {
 		return value
 	}
-	second, _ := attributeByte(value[off+width:])
+	// Browsers remove tabs and line breaks anywhere in a URL.
+	rest := value[off+width:]
+	second, width := attributeByte(rest)
+	for second == '\t' || second == '\n' || second == '\r' {
+		rest = rest[width:]
+		second, width = attributeByte(rest)
+	}
 	if second == '/' || second == '\\' {
 		return value // another host
 	}

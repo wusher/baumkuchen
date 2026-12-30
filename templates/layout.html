@@ -3,6 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfaf7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#100f0e">
+<meta name="color-scheme" content="light dark">
+<script>
+  // Keep the original colours so the theme button can restore auto.
+  var applyTheme = (function () {
+    var colors = document.querySelectorAll('meta[name="theme-color"]');
+    var scheme = document.querySelector('meta[name="color-scheme"]');
+    var light = colors[0].content;
+    var dark = colors[1].content;
+    function apply(theme) {
+      document.documentElement.dataset.theme = theme;
+      colors[0].content = theme === 'dark' ? dark : light;
+      colors[1].content = theme === 'light' ? light : dark;
+      scheme.content = theme === 'auto' ? 'light dark' : theme;
+    }
+
+    try {
+      var stored = localStorage.getItem('theme');
+      if (stored === 'light' || stored === 'dark') apply(stored);
+    } catch (e) {}
+    return apply;
+  })();
+</script>
 <title>{{if eq .Title .Site}}{{.Site}}{{else}}{{.Title}} · {{.Site}}{{end}}</title>
 <meta name="description" content="{{.Description}}">
 {{if .NoIndex}}<meta name="robots" content="noindex, nofollow">
@@ -29,13 +53,6 @@
 <link rel="preload" href="{{.Static "fonts/jost.woff2"}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{.Static "style.css"}}">
 {{with .Favicon}}<link rel="icon" href="{{.}}">{{else}}<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><text y=%2213%22 font-size=%2214%22>◐</text></svg>">{{end}}
-<script>
-  // Set the theme before paint so the page never flashes.
-  try {
-    var t = localStorage.getItem('theme');
-    if (t) document.documentElement.dataset.theme = t;
-  } catch (e) {}
-</script>
 </head>
 <body>
 <header class="site">

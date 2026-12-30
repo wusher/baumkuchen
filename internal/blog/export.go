@@ -77,7 +77,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (n int, exportErr error) {
 	builtMedia := os.DirFS(filepath.Join(dir, "media"))
 	write := func(path, name string, data pageData) error {
 		data.builtMedia = builtMedia
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := makeBuildFolder(dir, filepath.Dir(path)); err != nil {
 			return err
 		}
 		var page bytes.Buffer
@@ -209,7 +209,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (n int, exportErr error) {
 			s.templatesMu.RUnlock()
 		}
 		out := filepath.Join(dir, "static", filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		if err := makeBuildFolder(dir, filepath.Dir(out)); err != nil {
 			return err
 		}
 		if err := replaceBuildFile(out, b); err != nil {
@@ -259,7 +259,11 @@ func (s *Site) exportPictures(dir string, note func(string)) (int, error) {
 		if err != nil {
 			return fmt.Errorf("picture %s: %w", name, err)
 		}
-		src, dst, err := optimizeImageBytes(data, filepath.Join(dir, "media", filepath.FromSlash(name)))
+		to := filepath.Join(dir, "media", filepath.FromSlash(name))
+		if err := makeBuildFolder(dir, filepath.Dir(to)); err != nil {
+			return err
+		}
+		src, dst, err := optimizeImageBytes(data, to)
 		if err != nil {
 			return fmt.Errorf("picture %s: %w", name, err)
 		}

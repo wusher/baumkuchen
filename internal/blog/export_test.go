@@ -1093,3 +1093,63 @@ func TestExportReplacesOutputLinks(t *testing.T) {
 		})
 	}
 }
+
+func TestExportInterruptedBeforePostPages(t *testing.T) {
+	names := []string{"sitemap.xml", "feed.xml", "llms.txt"}
+	for _, retry := range []string{"disabled", "enabled", "writer files"} {
+		t.Run(retry, func(t *testing.T) {
+			posts, out := t.TempDir(), t.TempDir()
+			postFile(t, posts, "current.md", "---\ndate: 2026-01-01\n---\n", "Current")
+			site := draftSite(t, posts, "---\ndate: 2026-01-02\n---\n")
+			if _, err := site.Export(out); err != nil {
+				t.Fatal(err)
+			}
+			if err := CleanBuild(out); err != nil {
+				t.Fatal(err)
+			}
+			if retry == "writer files" {
+				for _, name := range names {
+					write(t, out, name, "mine")
+				}
+			}
+			block := write(t, out, "post", "in the way")
+			site.origin, site.llmsEnabled = "https://example.org", true
+			if _, err := site.Export(out); err == nil || !strings.Contains(err.Error(), "post") {
+				t.Fatalf("expected failure writing a post page, got %v", err)
+			}
+			if err := os.Remove(block); err != nil {
+				t.Fatal(err)
+			}
+			if err := CleanBuild(out); err != nil {
+				t.Fatal(err)
+			}
+			site = draftSite(t, posts, "---\ndate: 2026-01-02\ndraft: true\n---\n")
+			if retry == "enabled" {
+				site.origin, site.llmsEnabled = "https://example.org", true
+			}
+			for range 2 {
+				if _, err := site.Export(out); err != nil {
+					t.Fatal(err)
+				}
+				for _, name := range names {
+					path := filepath.Join(out, name)
+					switch retry {
+					case "disabled":
+						if _, err := os.Lstat(path); !os.IsNotExist(err) {
+							t.Errorf("%s should be absent, got %v", name, err)
+						}
+					case "enabled":
+						body := readFile(t, path)
+						if strings.Contains(body, "/post/hello") || !strings.Contains(body, "/post/current") {
+							t.Errorf("%s does not list only the current post", name)
+						}
+					case "writer files":
+						if readFile(t, path) != "mine" {
+							t.Errorf("the writer's %s was changed", name)
+						}
+					}
+				}
+			}
+		})
+	}
+}

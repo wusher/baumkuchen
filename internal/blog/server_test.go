@@ -853,3 +853,40 @@ func TestServeSitemap(t *testing.T) {
 		t.Errorf("with block got %d", got)
 	}
 }
+
+func TestSitemapSeesNewPostWithoutPageRequest(t *testing.T) {
+	_, dir := siteWithPosts(t)
+	site := testSite(t, dir)
+	site.origin = "https://example.org"
+	h := site.routes()
+	get := func(p string) string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		return rec.Body.String()
+	}
+	_ = get("/sitemap.xml")
+	postFile(t, dir, "fresh.md", "", "Fresh")
+	if body := get("/sitemap.xml"); !strings.Contains(body, "/post/fresh") {
+		t.Errorf("served sitemap misses a new post:\n%s", body)
+	}
+}
+
+func TestRobotsSeesSitemapAppearWithoutPageRequest(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "posts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	site := testSite(t, dir)
+	site.origin = "https://example.org"
+	h := site.routes()
+	get := func(p string) string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		return rec.Body.String()
+	}
+	_ = get("/robots.txt")
+	postFile(t, dir, "fresh.md", "", "Fresh")
+	if body := get("/robots.txt"); !strings.Contains(body, "Sitemap:") {
+		t.Errorf("robots.txt misses the Sitemap line:\n%s", body)
+	}
+}

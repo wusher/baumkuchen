@@ -346,11 +346,13 @@ func (s *Site) robotsText(hasSitemap bool) []byte {
 func (s *Site) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/robots.txt", func(w http.ResponseWriter, _ *http.Request) {
+		s.reload()
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		pages, err := s.sitemapPages()
 		_, _ = w.Write(s.robotsText(err == nil && pages != nil))
 	})
 	mux.HandleFunc("/sitemap.xml", func(w http.ResponseWriter, _ *http.Request) {
+		s.reload()
 		body, err := s.sitemap()
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)

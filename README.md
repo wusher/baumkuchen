@@ -661,9 +661,11 @@ Drafts stay out even with `--drafts`. Only a readable date in a post's
 front matter gives it a `lastmod`. The build stops above 50,000 addresses.
 Without `url` or with `robots: block`, the program skips the sitemap.
 
-If the site is in a folder (`base` is set), submit the sitemap address
-to the search engine by hand, for example
+If the site is in a folder (`base` is set), its `robots.txt` is not at
+the root of the host, so crawlers never read its `Sitemap:` line. Submit
+the sitemap address to the search engine by hand, for example
 `https://example.org/baumkuchen/sitemap.xml`.
+
 Crawlers look for `robots.txt` only at the root of the host. On a GitHub
 project page at `/baumkuchen/`, they miss `/baumkuchen/robots.txt`. So
 `block` also puts `<meta name="robots" content="noindex, nofollow">` on

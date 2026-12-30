@@ -184,6 +184,12 @@ A day.
 
 <img src="\/cdn.test/d.jpg">
 
+<img src="data:text/plain,a\b">
+
+<a href="mailto:a\b@x.test">m</a>
+
+<a href="https:\\cdn.test\z">z</a>
+
 <img src="local.jpg?x=\one#\two">
 
 <video poster="/	\cdn.test/x.jpg"></video>
@@ -217,6 +223,9 @@ A day.
 			`src="https://cdn.test/b.jpg"`,
 			`src="https://cdn.test/c.jpg"`,
 			`src="https://cdn.test/d.jpg"`,
+			`src="data:text/plain,a\b"`,
+			`href="mailto:a\b@x.test"`,
+			`href="https://cdn.test/z"`,
 			`poster="https://cdn.test/x.jpg"`,
 			`href="https://cdn.test/story"`,
 			`src="https://site.test/blog/post/local.jpg?x=\one#%5Ctwo"`,

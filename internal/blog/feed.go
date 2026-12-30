@@ -41,6 +41,7 @@ type atomContent struct {
 }
 
 var urlWhitespace = strings.NewReplacer("\t", "", "\r", "", "\n", "")
+var urlScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 var urlPercent = regexp.MustCompile(`%[[:xdigit:]]{2}|%`)
 
 // Keep existing escapes when a filename also contains a literal percent.
@@ -81,7 +82,12 @@ func (s *Site) feed() ([]byte, error) {
 			raw := strings.TrimSpace(unescapeAttribute(value))
 			// Browsers discard tabs and line breaks even between two slashes.
 			raw = urlWhitespace.Replace(raw)
-			// Browsers read backslashes as slashes before the query or fragment.
+			// Only relative URLs and special schemes treat backslashes as slashes.
+			switch strings.ToLower(urlScheme.FindString(raw)) {
+			case "", "http:", "https:", "ws:", "wss:", "ftp:", "file:":
+			default:
+				return value
+			}
 			end := strings.IndexAny(raw, "?#")
 			if end < 0 {
 				end = len(raw)

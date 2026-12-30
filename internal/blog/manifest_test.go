@@ -674,3 +674,60 @@ func TestTheCleanRemovesAStalePostPageAndKeepsTheWritersFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestSitemapRemoval(t *testing.T) {
+	for _, change := range []string{"clean", "block", "unset url"} {
+		t.Run(change, func(t *testing.T) {
+			site, _ := siteWithPosts(t)
+			site.origin = "https://example.org"
+			out := t.TempDir()
+			if _, err := site.Export(out); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(out, "sitemap.xml")
+			if _, err := os.Stat(path); err != nil {
+				t.Fatal(err)
+			}
+			if change == "clean" {
+				if err := CleanBuild(out); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if change == "block" {
+					site.blockRobots = true
+				} else {
+					site.origin = ""
+				}
+				if _, err := site.ExportWith(out, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Errorf("expected sitemap removal, got %v", err)
+			}
+		})
+	}
+}
+
+func TestKeepUnlistedSitemap(t *testing.T) {
+	site, _ := siteWithPosts(t)
+	out := t.TempDir()
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	path := write(t, out, "sitemap.xml", "mine")
+	var warnings strings.Builder
+	site.warn.SetOutput(&warnings)
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, path) != "mine" || strings.Count(warnings.String(), "sitemap.xml") != 1 {
+		t.Errorf("expected own sitemap and one warning, got %q", warnings.String())
+	}
+	if err := CleanBuild(out); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, path) != "mine" {
+		t.Error("clean changed own sitemap")
+	}
+}

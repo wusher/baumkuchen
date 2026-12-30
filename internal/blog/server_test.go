@@ -774,3 +774,38 @@ func TestSharingTagsWithoutURL(t *testing.T) {
 		})
 	}
 }
+
+func TestServeSitemap(t *testing.T) {
+	_, dir := siteWithPosts(t)
+	postFile(t, dir, "hidden.md", "---\ndraft: true\ntag: secret\n---\n", "Hidden")
+	site := testSite(t, dir)
+	handler := site.routes()
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec
+	}
+	if get("/post/hidden").Code != http.StatusOK {
+		t.Fatal("draft is hidden")
+	}
+	if got := get("/sitemap.xml").Code; got != http.StatusNotFound {
+		t.Errorf("without url got %d", got)
+	}
+	site.origin, site.base = "https://example.org", "/baumkuchen"
+	rec := get("/sitemap.xml")
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/xml; charset=utf-8" {
+		t.Fatalf("unexpected response %d %v", rec.Code, rec.Header())
+	}
+	out := t.TempDir()
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	body := rec.Body.String()
+	if body != readFile(t, filepath.Join(out, "sitemap.xml")) || !strings.Contains(body, "/post/open") || strings.Contains(body, "hidden") || strings.Contains(body, "secret") {
+		t.Errorf("unexpected server sitemap %s", body)
+	}
+	site.blockRobots = true
+	if got := get("/sitemap.xml").Code; got != http.StatusNotFound {
+		t.Errorf("with block got %d", got)
+	}
+}

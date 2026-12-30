@@ -877,7 +877,7 @@ func TestRemoveManifestLeavesTheSite(t *testing.T) {
 
 func TestExportRobots(t *testing.T) {
 	site, _ := siteWithPosts(t)
-	site.base = "/baumkuchen"
+	site.origin, site.base = "https://example.org", "/baumkuchen"
 	for _, block := range []bool{false, true} {
 		site.blockRobots = block
 		out := t.TempDir()
@@ -887,6 +887,11 @@ func TestExportRobots(t *testing.T) {
 		path := filepath.Join(out, "robots.txt")
 		rec := httptest.NewRecorder()
 		site.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))
+		const line = "Sitemap: https://example.org/baumkuchen/sitemap.xml\n"
+		body := rec.Body.String()
+		if block && strings.Contains(body, "Sitemap:") || !block && !strings.HasSuffix(body, line) {
+			t.Errorf("wrong sitemap line with block=%t: %q", block, body)
+		}
 		if got := readFile(t, path); got != rec.Body.String() {
 			t.Errorf("build wrote %q, server gave %q", got, rec.Body.String())
 		}

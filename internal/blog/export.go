@@ -470,12 +470,15 @@ func withLinks(page []byte, base string, slash bool) []byte {
 	if base == "" && !slash {
 		return page
 	}
-	return rewriteLinks(page, slash, func(value []byte) []byte {
-		return rebase(value, base)
+	return rewriteLinks(page, slash, func(attr string, value []byte) []byte {
+		if attr == "href" || attr == "src" {
+			return rebase(value, base)
+		}
+		return value
 	})
 }
 
-func rewriteLinks(page []byte, slash bool, rewrite func([]byte) []byte) []byte {
+func rewriteLinks(page []byte, slash bool, rewrite func(string, []byte) []byte) []byte {
 	var out bytes.Buffer
 	out.Grow(len(page) + 64)
 	i := 0
@@ -548,9 +551,9 @@ func isSpace(c byte) bool {
 }
 
 // rewriteTag copies the start tag that begins at page[i] into out, with the
-// href and src values rewritten. It gives the index just after the tag and
+// attribute values rewritten. It gives the index just after the tag and
 // the tag's name in lower case.
-func rewriteTag(out *bytes.Buffer, page []byte, i int, slash bool, rewrite func([]byte) []byte) (int, string) {
+func rewriteTag(out *bytes.Buffer, page []byte, i int, slash bool, rewrite func(string, []byte) []byte) (int, string) {
 	start := i
 	i++ // the <
 	for i < len(page) && !isSpace(page[i]) && page[i] != '/' && page[i] != '>' {
@@ -619,14 +622,10 @@ func rewriteTag(out *bytes.Buffer, page []byte, i int, slash bool, rewrite func(
 			next = vend
 		}
 		value := page[vstart:vend]
-		if attr == "href" || attr == "src" {
-			if slash && attr == "href" {
-				value = slashLink(value)
-			}
-			out.Write(rewrite(value))
-		} else {
-			out.Write(value)
+		if slash && attr == "href" {
+			value = slashLink(value)
 		}
+		out.Write(rewrite(attr, value))
 		if next > vend {
 			out.WriteByte(page[vend])
 		}

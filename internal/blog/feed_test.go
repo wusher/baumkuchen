@@ -123,3 +123,35 @@ func TestAtomFeedDatesAndCleanup(t *testing.T) {
 		t.Fatalf("build did not preserve a private file: %v", err)
 	}
 }
+
+func TestAtomFeedMedia(t *testing.T) {
+	dir := t.TempDir()
+	const pictures = `<img src="/media/a.jpg" srcset="/media/a.jpg 1x, /media/b.jpg 2x">
+
+<video poster="/media/p.jpg" src="/media/v.mp4"></video>
+
+<img srcset="/media/a.jpg, /media/b.jpg 2x">
+
+<img data-src="/media/c.jpg" srcset="data:image/png;base64,AAAA 240w, /media/c.jpg 480w">`
+	write(t, dir, "story.md", "---\ndate: 2025-01-21\n---\n# Story\n\n# Sentence\n\nA day.\n\n# Long\n\n"+pictures+"\n")
+	s := testSite(t, dir)
+	s.origin, s.base = "https://example.org", "/blog"
+	body, err := s.feed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var feed atomFeed
+	if err := xml.Unmarshal(body, &feed); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(pictures, "\n\n") {
+		want := strings.ReplaceAll(line, "/media/", "https://example.org/blog/media/")
+		if !strings.Contains(feed.Entries[0].Content.HTML, want) {
+			t.Errorf("missing %s in %s", want, feed.Entries[0].Content.HTML)
+		}
+	}
+	page := string(withLinks([]byte(pictures), s.base, false))
+	if want := strings.ReplaceAll(pictures, ` src="/media/`, ` src="/blog/media/`); page != want {
+		t.Errorf("built page got %s, want %s", page, want)
+	}
+}

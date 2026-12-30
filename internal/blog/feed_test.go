@@ -151,7 +151,10 @@ func TestAtomFeedMedia(t *testing.T) {
 		}
 	}
 	page := string(withLinks([]byte(pictures), s.base, false))
-	if want := strings.ReplaceAll(pictures, ` src="/media/`, ` src="/blog/media/`); page != want {
+	if want := strings.ReplaceAll(pictures, "/media/", "/blog/media/"); page != want {
 		t.Errorf("built page got %s, want %s", page, want)
+	}
+	if page := string(withLinks([]byte(pictures), "", true)); page != pictures {
+		t.Errorf("built page without a base got %s, want %s", page, pictures)
 	}
 }

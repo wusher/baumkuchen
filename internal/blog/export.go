@@ -468,9 +468,9 @@ func CleanBuild(dir string) error {
 // server answers. A site published in a folder — a GitHub project page lives
 // at /the-repo/ — needs that folder in front of each one.
 //
-// withBase reads the page as HTML, not as text: it looks at the href and src
-// of each start tag, whatever their quotes, spacing or case, and at nothing
-// else. A link that starts at the root gets the folder. An address with a
+// withBase reads the page as HTML, not as text: it looks at the links and
+// picture addresses in each start tag, whatever their quotes, spacing or case.
+// A link that starts at the root gets the folder. An address with a
 // scheme, one that starts // (or /\, which a browser reads the same way: it
 // belongs to another host) and one that is relative are left alone, and so is
 // the text of a page — a post that shows href="/x" in a paragraph keeps it.
@@ -487,7 +487,12 @@ func withLinks(page []byte, base string, slash bool) []byte {
 		return page
 	}
 	return rewriteLinks(page, slash, func(attr string, value []byte) []byte {
-		if attr == "href" || attr == "src" {
+		if attr == "srcset" {
+			return rewriteSrcset(value, func(url []byte) []byte {
+				return rebase(url, base)
+			})
+		}
+		if pictureAttrs[attr] {
 			return rebase(value, base)
 		}
 		return value

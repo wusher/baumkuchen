@@ -50,9 +50,19 @@ date: 2026-01-02
 
 <title><img src="/media/title.png"></title>
 
+<xmp><img src="/media/xmp.png"></xmp>
+
+<iframe><img src="/media/iframe.png"></iframe>
+
+<noembed><img src="/media/noembed.png"></noembed>
+
+<noframes><img src="/media/noframes.png"></noframes>
+
 <!-- <img src="/media/comment.png"> -->
 
 <img src="/media/missing.png">
+
+<plaintext><img src="/media/plaintext.png">
 `)
 
 	report := testSite(t, dir).Check()

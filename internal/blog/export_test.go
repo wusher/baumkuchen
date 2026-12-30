@@ -1344,3 +1344,18 @@ func TestExportDoesNotWriteThroughALinkedFolder(t *testing.T) {
 		})
 	}
 }
+
+func TestWithBaseLeavesMoreRawTextAlone(t *testing.T) {
+	for _, name := range []string{"xmp", "iframe", "noembed", "noframes"} {
+		in := `<` + name + `><a href="/in"></a></` + name + `><a href="/out">x</a>`
+		want := `<` + name + `><a href="/in"></a></` + name + `><a href="/demo/out">x</a>`
+		if got := string(withBase([]byte(in), "/demo")); got != want {
+			t.Errorf("%s: got %s, want %s", name, got, want)
+		}
+	}
+	in := `<a href="/a">x</a><plaintext><a href="/in"></plaintext><a href="/b">`
+	want := `<a href="/demo/a">x</a><plaintext><a href="/in"></plaintext><a href="/b">`
+	if got := string(withBase([]byte(in), "/demo")); got != want {
+		t.Errorf("plaintext: got %s, want %s", got, want)
+	}
+}

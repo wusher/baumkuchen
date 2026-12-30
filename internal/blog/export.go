@@ -622,9 +622,9 @@ func rewriteLinks(page []byte, slash bool, rewrite func(string, []byte) []byte) 
 			i, name = rewriteTag(&out, page, i, slash, rewrite)
 			// the text inside these is not markup: leave it exactly as it is
 			switch name {
-			case "script", "style", "textarea", "title":
+			case "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "plaintext":
 				end := indexFold(page[i:], "</"+name)
-				if end < 0 {
+				if end < 0 || name == "plaintext" {
 					end = len(page) - i
 				}
 				out.Write(page[i : i+end])

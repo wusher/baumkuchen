@@ -952,3 +952,24 @@ func TestExportAITraining(t *testing.T) {
 		}
 	}
 }
+
+func TestExportLLMS(t *testing.T) {
+	site, _ := siteWithPosts(t)
+	site.origin = "https://example.org"
+	out := t.TempDir()
+	path := filepath.Join(out, "llms.txt")
+	if _, err := site.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("expected no llms.txt by default, got %v", err)
+	}
+	site.llmsEnabled = true
+	if _, err := site.ExportWith(out, true); err != nil {
+		t.Fatal(err)
+	}
+	body := readFile(t, path)
+	if !strings.Contains(body, "[Open](https://example.org/post/open)") || strings.Contains(body, "Hidden") {
+		t.Errorf("unexpected llms.txt with drafts enabled:\n%s", body)
+	}
+}

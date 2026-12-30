@@ -324,6 +324,7 @@ func (w *work) site(drafts bool) (*blog.Site, error) {
 		Links:         set.file.Links,
 		Robots:        set.file.Robots,
 		AITraining:    set.file.AITraining,
+		LLMS:          set.file.LLMS,
 		Title:         set.file.Title,
 		Heading:       set.file.Heading,
 		Lang:          set.file.Lang,

@@ -49,6 +49,8 @@ type File struct {
 	Robots string `yaml:"robots"`
 	// AITraining tells crawlers whether they may use the writing for AI training.
 	AITraining string `yaml:"ai_training"`
+	// LLMS publishes a Markdown index at /llms.txt.
+	LLMS bool `yaml:"llms"`
 	// Addr is where the server listens.
 	Addr string `yaml:"addr"`
 }

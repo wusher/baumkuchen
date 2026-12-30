@@ -231,6 +231,9 @@ dist: dist
 # Leave empty to omit absolute addresses.
 url:
 
+# write a Markdown index for AI tools (requires url)
+llms: false
+
 # the folder the built site is published in, as in /baumkuchen for a project
 # page; leave this empty for a custom domain or a user site
 base:

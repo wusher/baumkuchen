@@ -243,6 +243,7 @@ so the file can be short, or missing altogether.
     links: bare            # bare (/post/x) or slash (/post/x/)
     robots: allow          # allow or block all crawlers
     ai_training:           # allow or block AI training, or leave empty
+    llms: false            # write a Markdown index for AI tools
     addr:  127.0.0.1:8080  # where the server listens
 
 Leave `url` empty (the default) to skip tags and files that need absolute
@@ -703,6 +704,17 @@ project page at `/baumkuchen/`, they miss `/baumkuchen/robots.txt`. So
 every page. With `allow`, only draft pages and the 404 page carry that tag.
 
 `robots.txt` is a request, not a lock. Anyone can still read the pages.
+
+### A Markdown index for AI tools
+
+Set `llms: true` to build and serve [`/llms.txt`](https://llmstxt.org/).
+It is off by default. When enabled, it needs `url` or `--url` for absolute
+links. Without one, the build or server stops with an error.
+
+The file lists pinned pages and posts in index order, with the Sentence
+from each. Drafts stay out even with `--drafts`. Setting `llms: false` or
+`robots: block` turns the file off. The next build removes the old file
+if the build manifest lists it.
 
 ## Publishing
 

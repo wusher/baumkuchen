@@ -35,6 +35,9 @@ dist: dist
 # Leave empty to omit absolute addresses.
 url:
 
+# write a Markdown index for AI tools (requires url)
+llms: false
+
 # the folder the built site is published in. A GitHub project page is served
 # from /the-repo/; leave this empty for a custom domain or a user site.
 base: /baumkuchen

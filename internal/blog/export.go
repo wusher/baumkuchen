@@ -20,7 +20,7 @@ import (
 // to the folder; with links set to slash the links end with a slash, for a
 // host that does not. The folder is made if it is not there, and a file that is
 // already there is written over. Removing an old build stays a separate,
-// deliberate step, except for a stale sitemap or feed and the pages of posts
+// deliberate step, except for stale optional files and the pages of posts
 // that are drafts now, because those pages would still be served.
 //
 // A tag page is written to dir/tag/<tag>/index.html for each distinct,
@@ -120,6 +120,13 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		return n, err
 	}
 	if err := writeFile("feed.xml", feed); err != nil {
+		return n, err
+	}
+	llms, err := s.llmsText()
+	if err != nil {
+		return n, err
+	}
+	if err := writeFile("llms.txt", llms); err != nil {
 		return n, err
 	}
 	if err := writeFile("robots.txt", s.robotsText(sitemap != nil)); err != nil {

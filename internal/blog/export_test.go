@@ -1198,3 +1198,28 @@ func TestExportEscapesBaseOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestSlashLink_CharacterReferences(t *testing.T) {
+	for in, want := range map[string]string{
+		"/post/other#here":            "/post/other/#here",
+		"/post/other&#35;here":        "/post/other/&#35;here",
+		"/post/other&#x23;here":       "/post/other/&#x23;here",
+		"/post/other&#63;a=1":         "/post/other/&#63;a=1",
+		"/post/other&num;here":        "/post/other/&num;here",
+		"&#47;post/other#here":        "&#47;post/other/#here",
+		"&#x2F;tag/go&#35;here":       "&#x2F;tag/go/&#35;here",
+		"/tag/go?x=1":                 "/tag/go/?x=1",
+		"/tag/go&#63;x=1":             "/tag/go/&#63;x=1",
+		"/post/other&#47;more":        "/post/other&#47;more",
+		"/post/other":                 "/post/other/",
+		"//post/other#here":           "//post/other#here",
+		"&#47;/post/other":            "&#47;/post/other",
+		"https://x.test/post/other#a": "https://x.test/post/other#a",
+		"/post/&#35;x":                "/post/&#35;x",
+		"/post/a&amp;b#x":             "/post/a&amp;b/#x",
+	} {
+		if got := string(slashLink([]byte(in))); got != want {
+			t.Errorf("slashLink(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

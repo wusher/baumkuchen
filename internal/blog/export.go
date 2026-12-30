@@ -785,13 +785,23 @@ func rebase(value []byte, base string) []byte {
 
 // slashLink ends a root link of exactly /post/<one segment> or
 // /tag/<one segment> with a slash, before any query or fragment. Any other
-// link is given back as it is.
+// link is given back as it is. The boundaries come from the decoded link,
+// and the character references are left as they were written.
 func slashLink(value []byte) []byte {
+	var dec []byte
+	var pos []int // the offset in value of each decoded byte
+	for i := 0; i < len(value); {
+		c, width := attributeByte(value[i:])
+		dec = append(dec, c)
+		pos = append(pos, i)
+		i += width
+	}
+	pos = append(pos, len(value))
 	off := 0
-	for off < len(value) && isSpace(value[off]) {
+	for off < len(dec) && isSpace(dec[off]) {
 		off++
 	}
-	v := string(value[off:])
+	v := string(dec[off:])
 	rest, ok := strings.CutPrefix(v, "/post/")
 	if !ok {
 		rest, ok = strings.CutPrefix(v, "/tag/")
@@ -800,14 +810,17 @@ func slashLink(value []byte) []byte {
 		return value
 	}
 	end := strings.IndexAny(rest, "?#")
-	path, tail := rest, ""
-	if end >= 0 {
-		path, tail = rest[:end], rest[end:]
+	if end < 0 {
+		end = len(rest)
 	}
-	if path == "" || strings.Contains(path, "/") {
+	if end == 0 || strings.Contains(rest[:end], "/") {
 		return value
 	}
-	return []byte(v[:len(v)-len(rest)] + path + "/" + tail)
+	at := pos[len(dec)-len(rest)+end]
+	out := make([]byte, 0, len(value)+1)
+	out = append(out, value[:at]...)
+	out = append(out, '/')
+	return append(out, value[at:]...)
 }
 
 // cleanBase gives the folder a leading slash and no trailing one, so the

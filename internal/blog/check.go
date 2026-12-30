@@ -5,7 +5,6 @@ import (
 	"html"
 	"io/fs"
 	"net/url"
-	"regexp"
 	"strings"
 )
 
@@ -209,13 +208,6 @@ func (s *Site) dateFindings(p *Post) []Finding {
 	}}
 }
 
-// markupComment, markupTag and markupAttr read the markup a post was rendered to.
-var (
-	markupComment = regexp.MustCompile(`(?s)<!--.*?-->`)
-	markupTag     = regexp.MustCompile(`<[a-zA-Z][^\s/>]*(?:"[^"]*"|'[^']*'|[^'">])*>`)
-	markupAttr    = regexp.MustCompile(`([a-zA-Z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
-)
-
 // pictureAttrs are the attributes of a tag that name a file to load.
 var pictureAttrs = map[string]bool{
 	"src": true, "srcset": true, "href": true, "poster": true, "data-src": true,
@@ -230,29 +222,23 @@ var pictureAttrs = map[string]bool{
 // escapes of the markup are read back before the address is judged.
 func mediaRefs(h string) []string {
 	var out []string
-	add := func(value string) {
-		url := strings.TrimSpace(html.UnescapeString(value))
+	add := func(value []byte) {
+		url := strings.TrimSpace(html.UnescapeString(string(value)))
 		if rest, ok := strings.CutPrefix(url, "/media/"); ok && rest != "" {
 			out = append(out, rest)
 		}
 	}
-	h = markupComment.ReplaceAllString(h, "")
-	for _, tag := range markupTag.FindAllString(h, -1) {
-		for _, m := range markupAttr.FindAllStringSubmatch(tag, -1) {
-			name := strings.ToLower(m[1])
-			if !pictureAttrs[name] {
-				continue
-			}
-			value := m[2] + m[3] + m[4]
-			if name == "srcset" {
-				forEachSrcsetURL([]byte(value), func(start, end int) {
-					add(value[start:end])
-				})
-			} else {
-				add(value)
-			}
+	// Read the same attributes as the export, leaving their values alone.
+	rewriteLinks([]byte(h), false, func(name string, value []byte) []byte {
+		if name == "srcset" {
+			forEachSrcsetURL(value, func(start, end int) {
+				add(value[start:end])
+			})
+		} else if pictureAttrs[name] {
+			add(value)
 		}
-	}
+		return value
+	})
 	return out
 }
 

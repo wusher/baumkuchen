@@ -32,6 +32,41 @@ func TestCheckFindsAMissingPicture(t *testing.T) {
 	}
 }
 
+func TestCheckIgnoresPictureMarkupInRawTextAndComments(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "one.md", `---
+date: 2026-01-02
+---
+
+# One
+
+# Sentence
+
+<script>const i = '<img src="/media/hidden.png">';</script>
+
+<style>p::before { content: '<img src="/media/style.png">'; }</style>
+
+<textarea><img src="/media/textarea.png"></textarea>
+
+<title><img src="/media/title.png"></title>
+
+<!-- <img src="/media/comment.png"> -->
+
+<img src="/media/missing.png">
+`)
+
+	report := testSite(t, dir).Check()
+	var missing []string
+	for _, f := range report.Findings {
+		if f.Kind == KindMissingPicture {
+			missing = append(missing, f.Message)
+		}
+	}
+	if len(missing) != 1 || !strings.Contains(missing[0], "missing.png") {
+		t.Errorf("want only missing.png reported missing, got %v", missing)
+	}
+}
+
 // The placement at the end of a picture's path — #left, #right or #center —
 // says where the picture sits on the page. It is not part of the name of the
 // file, so a picture that is there is not reported missing, and a picture that

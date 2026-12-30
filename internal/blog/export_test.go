@@ -1233,3 +1233,46 @@ func TestSlashLink_CharacterReferences(t *testing.T) {
 		}
 	}
 }
+
+// A link where the build writes a page, an asset or a picture is replaced, and
+// what it points at is left as it was.
+func TestExportReplacesPageAssetAndMediaLinks(t *testing.T) {
+	site, _ := siteWithPosts(t)
+	for _, name := range []string{
+		"index.html",
+		filepath.Join("post", "open", "index.html"),
+		filepath.Join("static", "style.css"),
+		filepath.Join("media", "pic.jpg"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := t.TempDir()
+			if _, err := site.Export(out); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(out, name)
+			target := write(t, t.TempDir(), "target", "original")
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, path); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := site.Export(out); err != nil {
+				t.Fatal(err)
+			}
+			if readFile(t, target) != "original" {
+				t.Error("export wrote through the link")
+			}
+			info, err := os.Lstat(path)
+			if err != nil || !info.Mode().IsRegular() {
+				t.Fatalf("expected a regular file in place of the link: %v", err)
+			}
+			if err := CleanBuild(out); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Errorf("file after clean: %v", err)
+			}
+		})
+	}
+}

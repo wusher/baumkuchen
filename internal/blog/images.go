@@ -40,7 +40,7 @@ func optimizeImageBytes(data []byte, to string) (int64, int64, error) {
 		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 			return src, 0, err
 		}
-		if err := os.WriteFile(to, data, 0o644); err != nil {
+		if err := replaceBuildFile(to, data); err != nil {
 			return src, 0, err
 		}
 		return src, src, nil
@@ -48,7 +48,7 @@ func optimizeImageBytes(data []byte, to string) (int64, int64, error) {
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return src, 0, err
 	}
-	if err := os.WriteFile(to, small, 0o644); err != nil {
+	if err := replaceBuildFile(to, small); err != nil {
 		return src, 0, err
 	}
 	return src, int64(len(small)), nil

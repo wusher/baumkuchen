@@ -96,10 +96,21 @@ func (s *Site) feed() ([]byte, error) {
 }
 
 // rewriteSrcset keeps the spacing and descriptors of each candidate.
-// A comma inside a URL (as in a data URL) belongs to it.
 func rewriteSrcset(value []byte, rewrite func([]byte) []byte) []byte {
 	var out bytes.Buffer
 	copied := 0
+	forEachSrcsetURL(value, func(start, end int) {
+		out.Write(value[copied:start])
+		out.Write(rewrite(value[start:end]))
+		copied = end
+	})
+	out.Write(value[copied:])
+	return out.Bytes()
+}
+
+// forEachSrcsetURL visits the URL of each candidate in the raw attribute.
+// A comma inside a URL (as in a data URL) belongs to it.
+func forEachSrcsetURL(value []byte, visit func(start, end int)) {
 	for i := 0; i < len(value); {
 		c, width := attributeByte(value[i:])
 		if isSpace(c) || c == ',' {
@@ -117,9 +128,7 @@ func rewriteSrcset(value []byte, rewrite func([]byte) []byte) []byte {
 				end = i
 			}
 		}
-		out.Write(value[copied:start])
-		out.Write(rewrite(value[start:end]))
-		copied = end
+		visit(start, end)
 		if end < i {
 			continue // a trailing comma ended this candidate
 		}
@@ -132,6 +141,4 @@ func rewriteSrcset(value []byte, rewrite func([]byte) []byte) []byte {
 			}
 		}
 	}
-	out.Write(value[copied:])
-	return out.Bytes()
 }

@@ -158,3 +158,50 @@ func TestAtomFeedMedia(t *testing.T) {
 		t.Errorf("built page without a base got %s, want %s", page, pictures)
 	}
 }
+
+func TestAtomFeedMediaURLs(t *testing.T) {
+	dir, out := t.TempDir(), t.TempDir()
+	write(t, dir, "story.md", `---
+date: 2025-01-21
+---
+# Story
+
+# Sentence
+
+A day.
+
+# Long
+
+<video poster="/	/cdn.test/x.jpg"></video>
+
+<img src="/media/100%.jpg" srcset="/media/100%25.jpg 1x, /media/100%%20large.jpg 2x">
+`)
+	s := testSite(t, dir)
+	s.origin, s.base = "https://site.test", "/blog"
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, httptest.NewRequest("GET", "/feed.xml", nil))
+	if _, err := s.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	for source, body := range map[string]string{
+		"served":   rec.Body.String(),
+		"exported": readFile(t, filepath.Join(out, "feed.xml")),
+	} {
+		var feed atomFeed
+		if err := xml.Unmarshal([]byte(body), &feed); err != nil {
+			t.Fatalf("%s feed: %v", source, err)
+		}
+		if len(feed.Entries) != 1 {
+			t.Fatalf("%s feed has %d entries", source, len(feed.Entries))
+		}
+		for _, want := range []string{
+			`poster="https://cdn.test/x.jpg"`,
+			`src="https://site.test/blog/media/100%25.jpg"`,
+			`srcset="https://site.test/blog/media/100%25.jpg 1x, https://site.test/blog/media/100%25%20large.jpg 2x"`,
+		} {
+			if got := feed.Entries[0].Content.HTML; !strings.Contains(got, want) {
+				t.Errorf("%s feed missing %s in %s", source, want, got)
+			}
+		}
+	}
+}

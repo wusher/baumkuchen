@@ -315,6 +315,7 @@ func (w *work) site(drafts bool) (*blog.Site, error) {
 		Content:       src,
 		Templates:     templateFS,
 		Static:        staticFS,
+		Image:         set.file.Image,
 		URL:           set.file.URL,
 		Base:          set.file.Base,
 		Links:         set.file.Links,

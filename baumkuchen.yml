@@ -21,6 +21,9 @@ description: "A blog that lets you choose how deep you read: Sentence, Paragraph
 # heading: Choose how deep to read
 # favicon: ./my-icon.png
 
+# the picture in images/ to share with a link when url is set
+# image: cover.jpg
+
 # the folder the markdown is read from. It is a symlink here: the posts live
 # outside this repository. See `make link`.
 posts: posts

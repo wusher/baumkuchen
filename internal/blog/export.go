@@ -65,7 +65,14 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		written = append(written, filepath.ToSlash(rel))
 	}
 
+	// Read share picture sizes from the finished files, after resizing.
+	n, err = s.exportPictures(dir, note)
+	if err != nil {
+		return n, err
+	}
+	builtMedia := os.DirFS(filepath.Join(dir, "media"))
 	write := func(path, name string, data pageData) error {
+		data.builtMedia = builtMedia
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
 		}
@@ -174,12 +181,19 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		return n, err
 	}
 
+	if err := writeManifest(dir, written); err != nil {
+		return n, err
+	}
+	return n, nil
+}
+
+func (s *Site) exportPictures(dir string, note func(string)) (int, error) {
 	// the pictures, which live beside the posts and are served at /media/.
 	// The folder inside the images folder is walked too, so a picture in a
 	// folder of its own is copied with the folder it lives in.
 	var pictures int
 	var before, after int64
-	err = fs.WalkDir(s.media, ".", func(name string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(s.media, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			// only the images folder itself being absent is optional; a
 			// missing entry below it is a real failure, and is named
@@ -211,11 +225,10 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		after += dst
 		pictures++
 		note(filepath.Join(dir, "media", filepath.FromSlash(name)))
-		n++
 		return nil
 	})
 	if err != nil {
-		return n, err
+		return pictures, err
 	}
 	// a site with no picture is not an error: there is nothing to copy, and
 	// the build is still a build, so it still leaves its list behind
@@ -223,10 +236,7 @@ func (s *Site) ExportWith(dir string, drafts bool) (int, error) {
 		s.say("%d picture(s), %d KB written of %d KB, %d%% saved",
 			pictures, after/1024, before/1024, 100-after*100/before)
 	}
-	if err := writeManifest(dir, written); err != nil {
-		return n, err
-	}
-	return n, nil
+	return pictures, nil
 }
 
 // safeTag says whether a tag can be one folder under tag/. A tag with a slash

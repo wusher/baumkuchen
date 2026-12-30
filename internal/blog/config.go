@@ -29,6 +29,8 @@ type File struct {
 	// Description is the text of the description meta tag on the index and on
 	// every page that has none of its own. Empty means the default.
 	Description string `yaml:"description"`
+	// Image names the picture in images/ to share with a link.
+	Image string `yaml:"image"`
 	// Favicon overrides favicon.svg in the posts folder with a local file.
 	Favicon string `yaml:"favicon"`
 	// Posts is the folder the markdown is read from.
@@ -65,6 +67,8 @@ func (f *File) Set(name, value string) {
 		f.Heading = value
 	case "description":
 		f.Description = value
+	case "image":
+		f.Image = value
 	case "favicon":
 		f.Favicon = value
 	case "posts":

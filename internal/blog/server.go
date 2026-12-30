@@ -57,6 +57,8 @@ type Config struct {
 	// Description is the description meta tag of the index. Empty means
 	// DefaultDescription.
 	Description string
+	// Image names the default picture in images/ for a shared link.
+	Image string
 	// Favicon is the picture on the tab, when the settings or a flag name
 	// one. It is empty when the picture in the writing is used.
 	Favicon string
@@ -106,6 +108,7 @@ type Site struct {
 	lang        string
 	author      string
 	description string
+	image       string
 	favicon     favicon
 	liveReload  bool
 	devFiles    bool
@@ -206,6 +209,7 @@ func New(cfg Config) (*Site, error) {
 		lang:            cfg.Lang,
 		author:          cfg.Author,
 		description:     description,
+		image:           cfg.Image,
 		favicon:         icon,
 		liveReload:      cfg.LiveReload,
 		devFiles:        cfg.DevFiles,
@@ -247,8 +251,10 @@ type pageData struct {
 	Title string
 	Post  *Post
 	// Path is the escaped root path. A missing page has no address.
-	Path      string
-	Canonical string
+	Path       string
+	Canonical  string
+	ShareImage *shareImage
+	builtMedia fs.FS
 	// Pinned holds the pages that sit above the posts; Posts holds the rest.
 	// The index puts a line between the two.
 	Pinned []*Post
@@ -559,6 +565,9 @@ func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 	if data.Path != "" {
 		// Even on the local server, name the page as it will be published.
 		data.Canonical = s.AbsoluteURL(data.Path)
+	}
+	if s.origin != "" {
+		data.ShareImage = s.shareImage(data.Post, data.builtMedia)
 	}
 	data.Heading = s.heading
 	data.Lang = s.lang

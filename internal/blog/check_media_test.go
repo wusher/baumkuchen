@@ -72,3 +72,26 @@ func TestMediaRefsReadsAttributesOnly(t *testing.T) {
 		t.Errorf("mediaRefs = %q, want %q", got, want)
 	}
 }
+
+func TestCheckNamedShareImage(t *testing.T) {
+	for _, tc := range []struct{ name, kind string }{
+		{"missing.png", KindMissingPicture},
+		{"map.svg", KindBadImage},
+		{"https://away.org/photo.jpg", KindBadImage},
+		{"../photo.jpg", KindBadImage},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, "images"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			write(t, dir, "images/map.svg", "<svg/>")
+			postFile(t, dir, "one.md", "---\nimage: "+tc.name+"\n---\n", "One")
+			report := testSite(t, dir).Check()
+			f := finding(report, tc.kind)
+			if f == nil || f.Level != LevelError || f.File != "one.md" || !strings.Contains(f.Message, tc.name) {
+				t.Errorf("want an error for image %q, got %+v", tc.name, report.Findings)
+			}
+		})
+	}
+}

@@ -37,6 +37,8 @@ const (
 	KindDuplicateSlug = "duplicate-slug"
 	// KindMissingPicture is a picture a post points at that is not there.
 	KindMissingPicture = "missing-picture"
+	// KindBadImage is an image line that cannot name a share picture.
+	KindBadImage = "bad-image"
 )
 
 // Finding is one thing the check command reports.
@@ -279,7 +281,35 @@ func pictureName(path string) string {
 func (s *Site) pictureFindings() []Finding {
 	var out []Finding
 	seen := map[string]bool{}
+	checkImage := func(name string, p *Post) {
+		if name == "" {
+			return
+		}
+		f := Finding{Level: LevelError}
+		if p != nil {
+			f.File, f.Slug = p.File, p.Slug
+			seen[p.Slug+"\x00"+name] = true
+		}
+		if !shareImageName(name) {
+			f.Kind = KindBadImage
+			f.Message = fmt.Sprintf("image: %q must name a PNG, JPEG, GIF or WebP in the images folder", name)
+		} else if !s.hasImage(name) {
+			f.Kind = KindMissingPicture
+			f.Message = fmt.Sprintf("image: %s is not in the images folder", name)
+		} else {
+			return
+		}
+		if p == nil {
+			f.Message = "site " + f.Message
+		}
+		out = append(out, f)
+	}
+	checkImage(s.image, nil)
+	for _, p := range s.store.Incomplete() {
+		checkImage(p.Image, p)
+	}
 	for _, p := range s.store.Index() {
+		checkImage(p.Image, p)
 		for _, level := range p.Levels {
 			for _, ref := range mediaRefs(string(level.HTML)) {
 				name := pictureName(ref)

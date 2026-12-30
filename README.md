@@ -234,6 +234,7 @@ so the file can be short, or missing altogether.
     heading: Read deeper  # the homepage heading; omit to hide it
     description: "Read at your depth"
                            # the meta description of the index; a post uses its Sentence
+    image: cover.jpg       # the picture in images/ for shared links
     favicon: ./my-icon.png # a local icon file; omit for favicon.svg in the posts
     posts: posts           # where the markdown is read from
     dist:  dist            # where the built site is written
@@ -258,8 +259,24 @@ A flag beats the file, and only a flag you actually gave:
 ### Sharing a page
 
 Every page has `og:title` (the page title alone), `og:description` (the
-same text as the meta description), `og:site_name` and `twitter:card`
-(`summary`). The card uses the Open Graph title and description.
+same text as the meta description), `og:site_name` and `twitter:card`.
+The card is `summary` unless the page has a share picture.
+
+Set `url` and put `image: cover.jpg` in `baumkuchen.yml` to share
+`images/cover.jpg` with a link to the site. A good size is 1200 x 630 pixels.
+Use a file name relative to `images/`. PNG, JPEG, GIF and WebP work.
+The program refuses pictures on other hosts.
+
+A post can choose its own picture with a line such as `image: lake.jpg`
+in the front matter. Without that line, the program takes the first local
+picture it can share in the post, skipping SVGs. If it finds none, it uses
+the site picture. `baumkuchen check` reports a missing file or an SVG
+named on an `image:` line.
+
+With a picture and a `url`, the card is `summary_large_image` and
+`og:image` gives the full address, including `base`. The picture’s alt text
+goes in `og:image:alt` when present. The build adds the width and height
+when it can read them from the file it wrote.
 
 Posts have `og:type` set to `article`, with `article:tag` when tagged and
 `article:published_time` for a readable `date:` in the front matter
@@ -828,8 +845,8 @@ Every finding holds:
   `missing-depths` (a post that does not carry every depth), `bad-date` (a
   date that cannot be read), `duplicate-depth` (a depth written under more
   than one heading: both sections show, joined in file order), `duplicate-slug` (two files that want the same
-  address) and `missing-picture` (a picture a post points at that is not
-  there)
+  address), `missing-picture` (a picture that is missing) and `bad-image`
+  (an invalid name or format on an `image:` line)
 * `slug` — the post it is about, when it is about one
 * `file` — the file it is about, when it is about one
 * `message` — what is wrong, in a sentence

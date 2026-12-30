@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"html"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -64,7 +65,7 @@ func (s *Site) feed() ([]byte, error) {
 		}
 		longest := p.Levels[len(p.Levels)-1]
 		absolute := func(value []byte) []byte {
-			raw := strings.TrimSpace(html.UnescapeString(string(value)))
+			raw := strings.TrimSpace(unescapeAttribute(string(value)))
 			if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
 				raw = s.origin + s.base + raw
 			}
@@ -93,6 +94,36 @@ func (s *Site) feed() ([]byte, error) {
 		return nil, err
 	}
 	return append([]byte(xml.Header), body...), nil
+}
+
+var attributeEntity = regexp.MustCompile(`&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[a-zA-Z][a-zA-Z0-9]*;?)`)
+
+// unescapeAttribute reads character references as a browser does in an
+// attribute value. A reference without a semicolon stays as text when an
+// equals sign or a letter follows it, so &copy=2 is a query parameter.
+func unescapeAttribute(s string) string {
+	var out strings.Builder
+	last := 0
+	for _, loc := range attributeEntity.FindAllStringIndex(s, -1) {
+		ref := s[loc[0]:loc[1]]
+		if ref[len(ref)-1] != ';' && !strings.HasPrefix(ref, "&#") {
+			if loc[1] < len(s) && s[loc[1]] == '=' {
+				continue
+			}
+			// A partial match such as &copyx decodes only a prefix.
+			if d := html.UnescapeString(ref); strings.ContainsAny(d, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") {
+				continue
+			}
+		}
+		if !strings.HasSuffix(ref, ";") && strings.HasPrefix(ref, "&#") {
+			ref += ";"
+		}
+		out.WriteString(s[last:loc[0]])
+		out.WriteString(html.UnescapeString(ref))
+		last = loc[1]
+	}
+	out.WriteString(s[last:])
+	return out.String()
 }
 
 // rewriteSrcset keeps the spacing and descriptors of each candidate.

@@ -158,3 +158,31 @@ func TestAtomFeedMedia(t *testing.T) {
 		t.Errorf("built page without a base got %s, want %s", page, pictures)
 	}
 }
+
+func TestAtomFeedQueryLooksLikeEntity(t *testing.T) {
+	dir := t.TempDir()
+	const links = `<a href="/search?a=1&copy=2">go</a> <a href="/search?a=1&amp;copy=2">go</a> <a href="/s?x=1&amp;y">go</a>`
+	write(t, dir, "story.md", "---\ndate: 2025-01-21\n---\n# Story\n\n# Sentence\n\nA day.\n\n# Long\n\n"+links+"\n")
+	s := testSite(t, dir)
+	s.origin, s.base = "https://example.org", "/blog"
+	body, err := s.feed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var feed atomFeed
+	if err := xml.Unmarshal(body, &feed); err != nil {
+		t.Fatal(err)
+	}
+	got := feed.Entries[0].Content.HTML
+	for _, want := range []string{
+		`href="https://example.org/blog/search?a=1&amp;copy=2">go</a> <a href="https://example.org/blog/search?a=1&amp;copy=2"`,
+		`href="https://example.org/blog/s?x=1&amp;y"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in %s", want, got)
+		}
+	}
+	if strings.Contains(got, "©") {
+		t.Errorf("decoded a reference in %s", got)
+	}
+}

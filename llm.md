@@ -8,9 +8,19 @@ The `llms` setting controls the site's index for readers at `/llms.txt`.
 
 ## Set up a site
 
-Run `baumkuchen init --yes [folder]`. Omit the folder for the current
-directory. Always use `--yes` to skip questions. Ask the person before
-using `baumkuchen init --yes --force` or before publishing.
+Start in an empty folder. Always use `--yes` to skip questions. Ask the
+person before using `baumkuchen init --yes --force` or before publishing.
+
+Create the site and a draft, then run `doctor` to check the setup.
+
+```sh
+baumkuchen init --yes
+baumkuchen new posts/rivers.md --title Rivers --date 2026-08-14 --tag geography --draft --yes
+baumkuchen doctor
+```
+
+To create the site elsewhere, use `baumkuchen init --yes [folder]` and
+change to that folder before running the other commands.
 
 In the site folder, edit `baumkuchen.yml`. Set `title`, `heading`, `url`,
 `lang` and `author`. Leave `url` empty if the public address is unknown.
@@ -21,11 +31,7 @@ Run `baumkuchen serve` there to preview the site at the address it prints.
 Never overwrite a post. Choose a unique file name in the writing folder.
 Use a path relative to the current directory, including the writing folder.
 Run `baumkuchen new PATH --title "Post title" --yes` from the site folder.
-For example, this creates a draft and prints its path.
-
-```sh
-baumkuchen new posts/rivers.md --title "Why rivers bend" --date 2026-08-14 --tag geography --draft --yes
-```
+The `new` command in the setup example prints the path to the draft.
 
 Edit the new file. Keep the front matter between the two lines of dashes.
 Below the title, keep at least one depth and remove any unused headings.
@@ -38,7 +44,7 @@ tag: geography
 draft: true
 ---
 
-# Why rivers bend
+# Rivers
 
 {{range .Headings}}# {{.}}
 {{end}}```
@@ -49,11 +55,50 @@ Put pictures in `images/` inside the writing folder and link them as
 
 Either `draft: true` or a folder starting with `_` makes a post a draft.
 By default, drafts show on the loopback server and stay out of builds.
-Use `baumkuchen check` to check the writing.
 
 Optional front matter includes `pinned: true` for a page at the top of the
 index, `depth` for the opening depth (lowercase heading name) and `color`
 for the accent. Choose a color from {{.Colors}}.
+
+## Publish
+
+When the post is ready, remove `draft: true` and check that the sample
+post in `posts/hello.md` belongs on the site.
+
+Set `url` in `baumkuchen.yml` to the public address without a path, such as
+`https://name.github.io`. The sitemap, feed, share picture and `llms.txt`
+need this address. To include `llms.txt`, also set `llms: true`.
+With `robots: block`, the build omits the sitemap and `llms.txt`.
+
+For a GitHub project page at `https://name.github.io/repo/`, set
+`base: /repo`. If the host does not serve `/x/index.html` at `/x`,
+set `links: slash` so links to posts and tag pages end in `/`.
+
+Check the writing and build the site.
+
+```sh
+baumkuchen check
+baumkuchen build
+```
+
+With the person's approval, upload the contents of the output folder
+(`dist` by default) to the host.
+
+## Troubleshoot
+
+First run `baumkuchen doctor --json` to check the settings and folders.
+Fix any errors, then run `baumkuchen check --json` to check the posts.
+Exit code 0 means success, 1 means something went wrong and 2 means the
+command line was wrong.
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| A post does not show | No depth has text, or the post is a draft | Write under a depth heading, remove `draft: true` and move the post out of any folder starting with `_`. |
+| 404 for a link on the host | The host needs a trailing slash | Set `links: slash` and rebuild. |
+| Broken styles on a project page | `base` is missing or wrong | Set `base: /repo` for the project folder and rebuild. |
+| No favicon | No `favicon` setting and no `favicon.svg` in the posts folder | Set `favicon` to a local file or add `favicon.svg` to the posts folder. |
+| No sitemap or feed | `url` is empty | Set `url` to the public address and rebuild. |
+| The server does not start | The port is in use | Choose a free port with `baumkuchen serve --addr 127.0.0.1:3000` or change `addr`. |
 
 ## Settings
 

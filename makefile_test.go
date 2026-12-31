@@ -132,3 +132,27 @@ func TestLintFailsWhenGoFixFails(t *testing.T) {
 		t.Errorf("the target went on after go fix failed: %q", calls)
 	}
 }
+
+func TestHelpListsPostTargets(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("make is not installed")
+	}
+	out, err := exec.Command("make", "help").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := make(map[string]bool)
+	for _, line := range strings.Split(string(out), "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 {
+			listed[fields[0]] = true
+		}
+	}
+	if listed["new"] {
+		t.Error("help still lists the draft target")
+	}
+	for _, target := range []string{"link", "audit", "stats"} {
+		if !listed[target] {
+			t.Errorf("help is missing %s", target)
+		}
+	}
+}

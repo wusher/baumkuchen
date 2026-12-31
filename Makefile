@@ -27,7 +27,7 @@ COMMIT  ?= $(shell git rev-parse HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u -d "@$${SOURCE_DATE_EPOCH:-$$(date +%s)}" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
 
-.PHONY: help setup link build release install releases bundle run lint check test cover clean new audit stats smoke export verify
+.PHONY: help setup link build release install releases bundle run lint check test cover clean audit stats smoke export verify
 
 help: ## Show the targets
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed -e 's/:.*## /|/' | awk -F'|' '{printf "  %-9s %s\n", $$1, $$2}'
@@ -109,9 +109,6 @@ verify: ## Say what is wrong with the posts, and stop on an error
 
 link: ## Point ./posts at the folder where the posts live
 	@POSTS=$(POSTS) scripts/link-posts.sh $(TO)
-
-new: ## Start a new draft; it asks for the title
-	@POSTS=$(POSTS) scripts/new-draft.sh
 
 audit: ## What is written, and what is wrong with it
 	@POSTS=$(POSTS) scripts/audit.sh

@@ -132,3 +132,86 @@ func TestNewFileAppears(t *testing.T) {
 	runNew(t, io.MultiReader(strings.NewReader("\n\n\n"), last), 1, "post.md")
 	checkPostFile(t, "post.md", "keep")
 }
+
+func TestNewFlagAnswers(t *testing.T) {
+	today := time.Now().Format(time.DateOnly)
+	const title = "Title [Post]: "
+	date := "Date [" + today + "]: "
+	const tag = "Tag (optional): "
+	const draft = "Draft? [Y/n]: "
+	for _, tc := range []struct {
+		name                   string
+		flags                  []string
+		input, prompts, fields string
+	}{
+		{"title", []string{"--title", "Rivers"}, "2024-02-29\nwater\nn\n", date + tag + draft, "tag: water\n"},
+		{"date", []string{"--date", "2024-02-29"}, "Rivers\nwater\nn\n", title + tag + draft, "tag: water\n"},
+		{"tag", []string{"--tag", "water"}, "Rivers\n2024-02-29\nn\n", title + date + draft, "tag: water\n"},
+		{"empty tag", []string{"--tag", ""}, "Rivers\n2024-02-29\nn\n", title + date + draft, ""},
+		{"draft", []string{"--draft"}, "Rivers\n2024-02-29\n\n", title + date + tag, "draft: true\n"},
+		{"published", []string{"--draft=false"}, "Rivers\n2024-02-29\n\n", title + date + tag, ""},
+		{"mixed", []string{"--date=2024-02-29", "--tag="}, "Rivers\nn\n", title + draft, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			_, prompts := runNew(t, strings.NewReader(tc.input), 0, append([]string{"post.md"}, tc.flags...)...)
+			if prompts != tc.prompts {
+				t.Fatalf("got prompts %q, want %q", prompts, tc.prompts)
+			}
+			checkPostFile(t, "post.md", "---\ndate: 2024-02-29\n"+tc.fields+"---\n\n# Rivers\n"+emptyDepths)
+		})
+	}
+}
+
+func noAnswers(t *testing.T) io.Reader {
+	return answerReader(func([]byte) (int, error) {
+		t.Fatal("unexpected read from stdin")
+		return 0, io.EOF
+	})
+}
+
+func TestNewYes(t *testing.T) {
+	today := time.Now().Format(time.DateOnly)
+	for _, tc := range []struct {
+		name                string
+		flags               []string
+		date, fields, title string
+	}{
+		{"defaults", []string{"--yes"}, today, "draft: true\n", "Rivers"},
+		{"example", []string{"--title", "Why rivers meander", "--tag", "geography", "--yes"}, today, "tag: geography\ndraft: true\n", "Why rivers meander"},
+		{"short", []string{"-y"}, today, "draft: true\n", "Rivers"},
+		{"all", []string{"--yes", "--title", "Water", "--date", "2026-01-01", "--tag", "rain", "--draft=false"}, "2026-01-01", "tag: rain\n", "Water"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			const path = "posts/rivers.md"
+			out, prompts := runNew(t, noAnswers(t), 0, append([]string{path}, tc.flags...)...)
+			if out != path+"\n" || prompts != "" {
+				t.Fatalf("stdout %q, stderr %q", out, prompts)
+			}
+			checkPostFile(t, path, "---\ndate: "+tc.date+"\n"+tc.fields+"---\n\n# "+tc.title+"\n"+emptyDepths)
+		})
+	}
+}
+
+func TestNewBadFlags(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"post.md", "--date", "tomorrow"}, "YYYY-MM-DD"},
+		{[]string{"post.md", "--date", "2026-13-01", "--yes"}, "YYYY-MM-DD"},
+		{[]string{"post.md", "--title", "a\nb"}, "one line"},
+		{[]string{"post.md", "--title", "a\rb"}, "one line"},
+		{[]string{"--drafts"}, "did you mean `--draft`?"},
+	} {
+		_, msg := runNew(t, noAnswers(t), 2, tc.args...)
+		if !strings.Contains(msg, tc.want) || strings.Contains(msg, "Title [") || strings.Contains(msg, "Date [") {
+			t.Errorf("%q: unexpected stderr %q", tc.args, msg)
+		}
+		if _, err := os.Stat("post.md"); !os.IsNotExist(err) {
+			t.Fatalf("expected no post, got %v", err)
+		}
+	}
+}

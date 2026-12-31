@@ -118,8 +118,15 @@ func commandList() []command {
 		{
 			name:    "new",
 			summary: "write a new post from a few questions",
-			usage:   "  baumkuchen new PATH\n",
-			run:     (*work).newPost,
+			usage:   "  baumkuchen new PATH [flags]\n",
+			flags: []flagDef{
+				{name: "title", arg: true, word: "TEXT", desc: "the title of the post"},
+				{name: "date", arg: true, word: "DATE", desc: "the date of the post, YYYY-MM-DD"},
+				{name: "tag", arg: true, word: "TEXT", desc: "the tag of the post (empty for no tag)"},
+				{name: "draft", desc: "make a draft (--draft=false for a finished post)"},
+				{name: "yes", short: "y", desc: "take the defaults for the remaining questions"},
+			},
+			run: (*work).newPost,
 		},
 		{
 			name:    "version",

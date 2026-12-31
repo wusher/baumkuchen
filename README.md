@@ -49,7 +49,7 @@ path and the flags may come in any order after it.
     baumkuchen check --json ~/blog   # the same report, as JSON
     baumkuchen bundle ~/blog -o one  # one file with the program and the writing in it
     baumkuchen init my-blog          # the settings file and a first post
-    baumkuchen new posts/why-rivers-meander.md  # a new post
+    baumkuchen new posts/rivers.md --title "Why rivers meander" --tag geography --yes
     baumkuchen version               # which build this is
     baumkuchen help                  # the same help, as a command
 
@@ -105,6 +105,16 @@ and a draft. In the title, hyphens and underscores become spaces and the first
 letter is capitalized. Write the date as `YYYY-MM-DD`. Answer `y` or `n` for a
 draft (`yes` and `no` work too, in either case). The five depths start empty.
 An empty depth does not publish.
+
+Each flag answers one question. Use `--title TEXT`, `--date YYYY-MM-DD`,
+`--tag TEXT` and `--draft` or `--draft=false`. Give `--tag ""` for no tag.
+The command asks the remaining questions in order. Add `--yes` or `-y` to
+take their defaults without reading standard input.
+
+    baumkuchen new posts/rivers.md --title "Why rivers meander" --tag geography --yes
+
+A bad date or a line break in the title on the command line gives code 2
+before the first question and leaves no file.
 
 The questions go to stderr even with `--quiet`. On success the command prints
 only the path to stdout and exits with 0. It never overwrites a file. An

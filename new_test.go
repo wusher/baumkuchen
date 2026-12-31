@@ -107,6 +107,18 @@ func TestNewPaths(t *testing.T) {
 	}
 }
 
+func TestNewMissingFileName(t *testing.T) {
+	t.Chdir(t.TempDir())
+	out, msg := runNew(t, nil, 2, "drafts/", "--yes")
+	if out != "" || !strings.Contains(msg, "file name") {
+		t.Errorf("stdout %q, stderr %q", out, msg)
+	}
+	runNew(t, noAnswers(t), 2, "drafts/")
+	if _, err := os.Stat("drafts"); !os.IsNotExist(err) {
+		t.Fatalf("expected no drafts folder, got %v", err)
+	}
+}
+
 func TestNewIncomplete(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, input := range []io.Reader{nil, strings.NewReader("\n\n\n")} {
@@ -204,6 +216,8 @@ func TestNewBadFlags(t *testing.T) {
 		{[]string{"post.md", "--date", "2026-13-01", "--yes"}, "YYYY-MM-DD"},
 		{[]string{"post.md", "--title", "a\nb"}, "one line"},
 		{[]string{"post.md", "--title", "a\rb"}, "one line"},
+		{[]string{"post.md", "--yes", "--tag", "a\ndraft: false\nimage: x"}, "one line"},
+		{[]string{"post.md", "--tag", "a\rb"}, "one line"},
 		{[]string{"--drafts"}, "did you mean `--draft`?"},
 	} {
 		_, msg := runNew(t, noAnswers(t), 2, tc.args...)

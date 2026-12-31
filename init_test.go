@@ -161,3 +161,32 @@ func TestSiteInitForceKeepsLinkedPost(t *testing.T) {
 		t.Fatal("force should replace only the settings file")
 	}
 }
+
+func TestSiteInitQuotedCommands(t *testing.T) {
+	t.Chdir(t.TempDir())
+	out, _ := runSiteInit(t, "unread", 0, "my blog", "--yes")
+	if !strings.HasSuffix(filepath.ToSlash(out), "baumkuchen serve 'my blog' --open\nbaumkuchen new 'my blog/posts/my-first-post.md'\n") {
+		t.Errorf("commands for a folder with spaces: %q", out)
+	}
+	got := nextCommands("Ada's $blog", func(string) bool { return true })
+	want := `baumkuchen serve 'Ada'\''s $blog' --open
+baumkuchen new 'Ada'\''s $blog/posts/my-first-post.md'
+baumkuchen doctor 'Ada'\''s $blog'
+`
+	if filepath.ToSlash(got) != want {
+		t.Errorf("commands with shell characters: %q", got)
+	}
+}
+
+func TestSiteInitAddressPath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const origin = "https://a.github.io"
+	_, prompts := runSiteInit(t, "\n\n\n\n"+origin+"/my blog\n"+origin+"/bad%\n"+origin+"/my-blog/\n", 0)
+	if strings.Count(prompts, "Public address") != 3 || strings.Count(prompts, "invalid path") != 2 {
+		t.Errorf("retries: %q", prompts)
+	}
+	file, err := blog.Load([]byte(siteFile(t, settingsName)))
+	if err != nil || file.URL != origin || file.Base != "/my-blog" {
+		t.Fatalf("settings: %+v, %v", file, err)
+	}
+}

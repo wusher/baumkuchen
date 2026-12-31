@@ -22,6 +22,9 @@ func (w *work) newPost() error {
 	if folderExists(path) {
 		return fmt.Errorf("%s is a folder", path)
 	}
+	if _, name := filepath.Split(path); name == "" {
+		return usagef("%s: expected a file name", path)
+	}
 	switch filepath.Ext(path) {
 	case "":
 		path += ".md"
@@ -117,8 +120,12 @@ func (w *work) askPost(path string) (string, error) {
 	if strings.ContainsAny(title, "\r\n") {
 		return "", usagef("--title must fit on one line")
 	}
+	tag, hasTag := w.cmd.text("tag")
+	if strings.ContainsAny(tag, "\r\n") {
+		return "", usagef("--tag must fit on one line")
+	}
 	date, hasDate := w.cmd.text("date")
-	var day time.Time
+	day := time.Now()
 	var err error
 	if hasDate {
 		day, err = time.Parse(time.DateOnly, date)
@@ -127,62 +134,60 @@ func (w *work) askPost(path string) (string, error) {
 		}
 	}
 
-	q := w.questions()
-	ask := func(prompt string) (string, error) {
-		if w.cmd.bool("yes") {
-			return "", nil
-		}
-		return q.ask(prompt)
-	}
-
-	base := strings.TrimSuffix(filepath.Base(path), ".md")
-	defaultTitle := titleFromName(base)
-	if !hasTitle {
-		title, err = ask("Title [" + defaultTitle + "]: ")
-		if err != nil {
-			return "", err
-		}
-	}
+	_, hasDraft := w.cmd.text("draft")
+	draft := !hasDraft || w.cmd.bool("draft")
 	if title == "" {
-		title = defaultTitle
+		title = titleFromName(strings.TrimSuffix(filepath.Base(path), ".md"))
+	}
+	if w.cmd.bool("yes") {
+		return blog.NewPost(title, day, tag, draft), nil
 	}
 
-	today := time.Now().Format(time.DateOnly)
-	for !hasDate {
-		answer, err := ask("Date [" + today + "]: ")
+	q := w.questions()
+	if !hasTitle {
+		answer, err := q.ask("Title [" + title + "]: ")
 		if err != nil {
 			return "", err
 		}
-		if answer == "" {
-			answer = today
+		if answer != "" {
+			title = answer
 		}
-		day, err = time.Parse(time.DateOnly, answer)
-		if err == nil {
-			break
-		}
-		fmt.Fprintln(w.err, "Write the date as YYYY-MM-DD.")
 	}
-	tag, hasTag := w.cmd.text("tag")
+	if !hasDate {
+		today := day.Format(time.DateOnly)
+		_, err = q.askUntil("Date ["+today+"]: ", today, func(answer string) error {
+			parsed, err := time.Parse(time.DateOnly, answer)
+			if err != nil {
+				return errors.New("Write the date as YYYY-MM-DD.")
+			}
+			day = parsed
+			return nil
+		})
+		if err != nil {
+			return "", err
+		}
+	}
 	if !hasTag {
-		tag, err = ask("Tag (optional): ")
+		tag, err = q.ask("Tag (optional): ")
 		if err != nil {
 			return "", err
 		}
 	}
-	if _, given := w.cmd.text("draft"); given {
-		return blog.NewPost(title, day, tag, w.cmd.bool("draft")), nil
-	}
-	for {
-		answer, err := ask("Draft? [Y/n]: ")
+	if !hasDraft {
+		_, err = q.askUntil("Draft? [Y/n]: ", "y", func(answer string) error {
+			switch strings.ToLower(answer) {
+			case "y", "yes":
+				draft = true
+			case "n", "no":
+				draft = false
+			default:
+				return errors.New("Answer yes or no.")
+			}
+			return nil
+		})
 		if err != nil {
 			return "", err
 		}
-		switch strings.ToLower(answer) {
-		case "", "y", "yes":
-			return blog.NewPost(title, day, tag, true), nil
-		case "n", "no":
-			return blog.NewPost(title, day, tag, false), nil
-		}
-		fmt.Fprintln(w.err, "Answer yes or no.")
 	}
+	return blog.NewPost(title, day, tag, draft), nil
 }

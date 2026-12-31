@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/wusher/baumkuchen/internal/blog"
@@ -87,13 +88,22 @@ func replaceSettings(path, settings string, existing os.FileInfo) error {
 	return os.Rename(tmp.Name(), path)
 }
 
+var plainShellPath = regexp.MustCompile(`^[a-zA-Z0-9_./-]+$`)
+
+func shellPath(path string) string {
+	if plainShellPath.MatchString(path) {
+		return path
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
+
 func nextCommands(dir string, known func(string) bool) string {
 	arg := ""
 	if dir != "." {
-		arg = " " + dir
+		arg = " " + shellPath(dir)
 	}
 	post := filepath.Join(dir, "posts", "my-first-post.md")
-	lines := fmt.Sprintf("baumkuchen serve%s --open\nbaumkuchen new %s\n", arg, post)
+	lines := fmt.Sprintf("baumkuchen serve%s --open\nbaumkuchen new %s\n", arg, shellPath(post))
 	if known("doctor") {
 		lines += "baumkuchen doctor" + arg + "\n"
 	}
@@ -131,6 +141,9 @@ func (w *work) siteSettings(title string) (string, error) {
 			if err := blog.ValidURL(origin); err != nil {
 				return err
 			}
+			if !validAddressPath.MatchString(base) {
+				return fmt.Errorf("invalid path in the public address: use %% followed by two hex digits to escape special characters")
+			}
 			values["url"], values["base"] = origin, base
 			return nil
 		})
@@ -150,6 +163,9 @@ func (w *work) siteSettings(title string) (string, error) {
 	}
 	return strings.Join(lines, "\n"), nil
 }
+
+// Allow unreserved characters, sub-delimiters, slashes and percent escapes.
+var validAddressPath = regexp.MustCompile(`^([a-zA-Z0-9._~!$&'()*+,;=/-]|%[0-9a-fA-F]{2})*$`)
 
 // Leave a query or fragment on the address so ValidURL rejects it.
 func splitAddress(address string) (string, string) {

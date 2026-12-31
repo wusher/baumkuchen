@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,6 +46,14 @@ func (w *work) newPost() error {
 		return err
 	}
 	// Another writer may have made the file while we asked the questions.
+	if err := writeNewFile(path, text); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(w.out, path)
+	return err
+}
+
+func writeNewFile(path, text string) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
@@ -54,38 +63,65 @@ func (w *work) newPost() error {
 	if err != nil {
 		return err
 	}
-	if closeErr != nil {
-		return closeErr
-	}
-	_, err = fmt.Fprintln(w.out, path)
-	return err
+	return closeErr
 }
 
-func (w *work) askPost(path string) (string, error) {
-	input := bufio.NewScanner(w.in)
-	ask := func(prompt string) (string, error) {
-		fmt.Fprint(w.err, prompt)
-		if input.Scan() {
-			return strings.TrimSpace(input.Text()), nil
-		}
-		if err := input.Err(); err != nil {
+type asker struct {
+	input *bufio.Scanner
+	out   io.Writer
+}
+
+func (w *work) questions() asker {
+	return asker{bufio.NewScanner(w.in), w.err}
+}
+
+func (a asker) ask(prompt string) (string, error) {
+	fmt.Fprint(a.out, prompt)
+	if a.input.Scan() {
+		return strings.TrimSpace(a.input.Text()), nil
+	}
+	if err := a.input.Err(); err != nil {
+		return "", err
+	}
+	return "", errors.New("the input ended before the last answer: no file was written")
+}
+
+func (a asker) askUntil(prompt, fallback string, check func(string) error) (string, error) {
+	for {
+		answer, err := a.ask(prompt)
+		if err != nil {
 			return "", err
 		}
-		return "", errors.New("the input ended before the last answer: no file was written")
+		if answer == "" {
+			answer = fallback
+		}
+		if err := check(answer); err != nil {
+			fmt.Fprintln(a.out, err)
+			continue
+		}
+		return answer, nil
 	}
+}
 
-	base := strings.TrimSuffix(filepath.Base(path), ".md")
+func titleFromName(base string) string {
 	words := strings.NewReplacer("-", " ", "_", " ").Replace(base)
 	letters := []rune(strings.TrimSpace(words))
 	if len(letters) > 0 {
 		letters[0] = unicode.ToUpper(letters[0])
 	}
-	title, err := ask("Title [" + string(letters) + "]: ")
+	return string(letters)
+}
+
+func (w *work) askPost(path string) (string, error) {
+	ask := w.questions().ask
+	base := strings.TrimSuffix(filepath.Base(path), ".md")
+	defaultTitle := titleFromName(base)
+	title, err := ask("Title [" + defaultTitle + "]: ")
 	if err != nil {
 		return "", err
 	}
 	if title == "" {
-		title = string(letters)
+		title = defaultTitle
 	}
 
 	today := time.Now().Format(time.DateOnly)

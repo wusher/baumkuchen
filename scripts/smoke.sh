@@ -425,7 +425,7 @@ grep -q '^baumkuchen ' "$work/version.log" \
 grep -q 'baumkuchen \[serve\]' "$work/help.log" \
   || fail "the help does not hold the commands: $(cat "$work/help.log")"
 
-( cd "$work/away" && "$binary" init my-blog ) >"$work/init.log" 2>&1 \
+( cd "$work/away" && "$binary" init my-blog --yes ) >"$work/init.log" 2>&1 \
   || fail "the init command did not finish: $(cat "$work/init.log")"
 [ -f "$work/away/my-blog/baumkuchen.yml" ] || fail "the init command wrote no settings file"
 [ -f "$work/away/my-blog/posts/hello.md" ] || fail "the init command wrote no first post"

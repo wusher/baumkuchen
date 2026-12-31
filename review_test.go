@@ -134,7 +134,7 @@ func TestInitWritesAFirstPost(t *testing.T) {
 
 	// act
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"init", dir}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"init", "--yes", dir}, &stdout, &stderr); code != 0 {
 		t.Fatalf("the code is %d, want 0 (the error stream said: %s)", code, stderr.String())
 	}
 
@@ -165,7 +165,7 @@ func TestInitWritesAFirstPost(t *testing.T) {
 
 	// the post that is there is not written over: it is the writer's now
 	write(t, post, "# Mine\n")
-	if code := run([]string{"init", "--force", dir}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"init", "--yes", "--force", dir}, &stdout, &stderr); code != 0 {
 		t.Fatalf("the code is %d, want 0 with the force", code)
 	}
 	body, err = os.ReadFile(post)

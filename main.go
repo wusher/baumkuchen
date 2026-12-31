@@ -8,7 +8,7 @@
 //	baumkuchen build -o out        # write the static site, then stop
 //	baumkuchen check --json        # say what is wrong with the posts
 //	baumkuchen bundle -o blog      # one file with the program and the posts in it
-//	baumkuchen init my-blog        # a new site, with a settings file
+//	baumkuchen init my-blog        # ask about the site and set it up
 //	baumkuchen new posts/why-rivers-meander.md  # a new post, from a few questions
 //	baumkuchen version             # say which build this is
 //

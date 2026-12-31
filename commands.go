@@ -844,36 +844,6 @@ func findingText(f blog.Finding) string {
 	return f.File + ": " + f.Message
 }
 
-// init writes the settings file for a new site.
-func (w *work) init() error {
-	dir := w.cmd.folder
-	if dir == "" {
-		dir = "."
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	path := filepath.Join(dir, settingsName)
-	if _, err := os.Stat(path); err == nil && !w.cmd.bool("force") {
-		return fmt.Errorf("%s is already there: give --force to write over it", path)
-	}
-	if err := os.WriteFile(path, []byte(starterSettings), 0o644); err != nil {
-		return err
-	}
-	posts := filepath.Join(dir, "posts")
-	if err := os.MkdirAll(posts, 0o755); err != nil {
-		return err
-	}
-	sample := filepath.Join(posts, "hello.md")
-	if _, err := os.Stat(sample); err != nil {
-		if err := os.WriteFile(sample, []byte(starterPost), 0o644); err != nil {
-			return err
-		}
-	}
-	fmt.Fprintf(w.out, "wrote %s, the %s folder and a first post in it\n", path, posts)
-	return nil
-}
-
 // version says which build this is.
 func (w *work) version() error {
 	fmt.Fprintln(w.out, versionLine())

@@ -1,0 +1,166 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/wusher/baumkuchen/internal/blog"
+)
+
+func (w *work) init() error {
+	dir := w.cmd.folder
+	if dir == "" {
+		dir = "."
+	}
+	path := filepath.Join(dir, settingsName)
+	force := w.cmd.bool("force")
+	existing, err := os.Lstat(path)
+	if err == nil && !force {
+		return fmt.Errorf("%s is already there: give --force to write over it", path)
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	settings, err := w.siteSettings(titleFromName(filepath.Base(abs)))
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if existing != nil {
+		err = replaceSettings(path, settings, existing)
+	} else {
+		err = writeNewFile(path, settings)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(w.out, path)
+
+	posts := filepath.Join(dir, "posts")
+	for _, folder := range []string{posts, filepath.Join(posts, "images")} {
+		if err := os.Mkdir(folder, 0o755); err == nil {
+			fmt.Fprintln(w.out, folder+string(filepath.Separator))
+		} else if !os.IsExist(err) || !folderExists(folder) {
+			return err
+		}
+	}
+	sample := filepath.Join(posts, "hello.md")
+	if err := writeNewFile(sample, starterPost); err == nil {
+		fmt.Fprintln(w.out, sample)
+	} else if !os.IsExist(err) {
+		return err
+	}
+	fmt.Fprintln(w.out)
+	fmt.Fprint(w.out, nextCommands(dir, isCommand))
+	return nil
+}
+
+// Replace the name instead of truncating the file. It may be a link to a post.
+func replaceSettings(path, settings string, existing os.FileInfo) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".baumkuchen-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.WriteString(settings); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if existing.Mode().IsRegular() {
+		if err := os.Chmod(tmp.Name(), existing.Mode().Perm()); err != nil {
+			return err
+		}
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func nextCommands(dir string, known func(string) bool) string {
+	arg := ""
+	if dir != "." {
+		arg = " " + dir
+	}
+	post := filepath.Join(dir, "posts", "my-first-post.md")
+	lines := fmt.Sprintf("baumkuchen serve%s --open\nbaumkuchen new %s\n", arg, post)
+	if known("doctor") {
+		lines += "baumkuchen doctor" + arg + "\n"
+	}
+	return lines
+}
+
+func (w *work) siteSettings(title string) (string, error) {
+	values := map[string]string{"title": title, "lang": "en", "author": "", "url": "", "base": ""}
+	if !w.cmd.bool("yes") {
+		q := w.questions()
+		answer, err := q.ask("Site title [" + title + "]: ")
+		if err != nil {
+			return "", err
+		}
+		if answer != "" {
+			values["title"] = answer
+		}
+		description, err := q.ask("Description (optional): ")
+		if err != nil {
+			return "", err
+		}
+		if description != "" {
+			values["description"] = description
+		}
+		values["author"], err = q.ask("Author (optional): ")
+		if err != nil {
+			return "", err
+		}
+		values["lang"], err = q.askUntil("Language [en]: ", values["lang"], blog.ValidLang)
+		if err != nil {
+			return "", err
+		}
+		_, err = q.askUntil("Public address (optional): ", "", func(address string) error {
+			origin, base := splitAddress(address)
+			if err := blog.ValidURL(origin); err != nil {
+				return err
+			}
+			values["url"], values["base"] = origin, base
+			return nil
+		})
+		if err != nil {
+			return "", err
+		}
+	}
+
+	// Replace only the answered lines, keeping the comments and spacing.
+	lines := strings.Split(starterSettings, "\n")
+	for i, line := range lines {
+		key, _, _ := strings.Cut(line, ":")
+		if value, ok := values[key]; ok {
+			quoted, _ := json.Marshal(value)
+			lines[i] = key + ": " + string(quoted)
+		}
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+// Leave a query or fragment on the address so ValidURL rejects it.
+func splitAddress(address string) (string, string) {
+	scheme, rest, ok := strings.Cut(address, "://")
+	if !ok || strings.ContainsAny(address, "?#") {
+		return address, ""
+	}
+	host, path, _ := strings.Cut(rest, "/")
+	base := strings.Trim(path, "/")
+	if base != "" {
+		base = "/" + base
+	}
+	return scheme + "://" + host, base
+}

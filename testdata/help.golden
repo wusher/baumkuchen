@@ -16,7 +16,7 @@ Commands:
   build    write the static site, then stop
   bundle   write one file with the program and the posts inside it
   check    say what is wrong with the posts
-  init     write the settings file for a new site
+  init     set up a new site from a few questions
   new      write a new post from a few questions
   version  say which build this is
   help     show this help and stop
@@ -108,12 +108,13 @@ Global flags:
   -h, --help             show this help and stop
   -V, --version          say which build this is
 ===== baumkuchen init --help =====
-baumkuchen init — write the settings file for a new site
+baumkuchen init — set up a new site from a few questions
 
 Usage:
   baumkuchen init [folder] [flags]
 
 Flags:
+  -y, --yes              accept the defaults without asking
   --force                write over a settings file that is already there
 
 Global flags:
@@ -165,7 +166,7 @@ Commands:
   build    write the static site, then stop
   bundle   write one file with the program and the posts inside it
   check    say what is wrong with the posts
-  init     write the settings file for a new site
+  init     set up a new site from a few questions
   new      write a new post from a few questions
   version  say which build this is
   help     show this help and stop

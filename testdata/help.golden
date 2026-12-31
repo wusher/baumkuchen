@@ -1,6 +1,8 @@
 ===== baumkuchen (no command) --help =====
 baumkuchen — a blog that carries the same idea at up to five lengths
 
+LLMs and coding agents: run "baumkuchen llm" first. It prints the full guide.
+
 Usage:
   baumkuchen [serve] [folder] [flags]
   baumkuchen build [folder] [flags]
@@ -58,6 +60,8 @@ Global flags:
   -q, --quiet            say nothing but the result
   -h, --help             show this help and stop
   -V, --version          say which build this is
+
+LLMs and coding agents: run "baumkuchen llm" first. It prints the full guide.
 ===== baumkuchen build --help =====
 baumkuchen build — write the static site, then stop
 
@@ -82,6 +86,8 @@ Global flags:
   -q, --quiet            say nothing but the result
   -h, --help             show this help and stop
   -V, --version          say which build this is
+
+LLMs and coding agents: run "baumkuchen llm" first. It prints the full guide.
 ===== baumkuchen bundle --help =====
 baumkuchen bundle — write one file with the program and the posts inside it
 
@@ -96,6 +102,8 @@ Global flags:
   -q, --quiet            say nothing but the result
   -h, --help             show this help and stop
   -V, --version          say which build this is
+
+LLMs and coding agents: run "baumkuchen llm" first. It prints the full guide.
 ===== baumkuchen check --help =====
 baumkuchen check — say what is wrong with the posts
 
@@ -111,6 +119,8 @@ Global flags:
   -q, --quiet            say nothing but the result
   -h, --help             show this help and stop
   -V, --version          say which build this is
+
+LLMs and coding agents: run "baumkuchen llm" first. It prints the full guide.
 ===== baumkuchen doctor --help =====
 baumkuchen doctor — show the setup and what was found
 
@@ -125,6 +135,8 @@ Global flags:
   -q, --quiet            say nothing but the result
   -h, --help             show this help and stop
   -V, --version          say which build this is
+
+LLMs and coding agents: run "baumkuchen llm" first. It prints the full guide.
 ===== baumkuchen init --help =====
 baumkuchen init — set up a new site from a few questions
 
@@ -140,6 +152,8 @@ Global flags:
   -q, --quiet            say nothing but the result
   -h, --help             show this help and stop
   -V, --version          say which build this is
+
+LLMs and coding agents: run "baumkuchen llm" first. It prints the full guide.
 ===== baumkuchen new --help =====
 baumkuchen new — write a new post from a few questions
 
@@ -158,6 +172,8 @@ Global flags:
   -q, --quiet            say nothing but the result
   -h, --help             show this help and stop
   -V, --version          say which build this is
+
+LLMs and coding agents: run "baumkuchen llm" first. It prints the full guide.
 ===== baumkuchen llm --help =====
 baumkuchen llm — print a guide for the agent running baumkuchen (the llms setting is for readers)
 
@@ -184,8 +200,12 @@ Global flags:
   -q, --quiet            say nothing but the result
   -h, --help             show this help and stop
   -V, --version          say which build this is
+
+LLMs and coding agents: run "baumkuchen llm" first. It prints the full guide.
 ===== baumkuchen help --help =====
 baumkuchen — a blog that carries the same idea at up to five lengths
+
+LLMs and coding agents: run "baumkuchen llm" first. It prints the full guide.
 
 Usage:
   baumkuchen [serve] [folder] [flags]

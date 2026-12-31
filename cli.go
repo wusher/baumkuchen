@@ -498,6 +498,7 @@ func usageText(command string, named bool) string {
 func programUsage() string {
 	var b strings.Builder
 	b.WriteString("baumkuchen — a blog that carries the same idea at up to five lengths\n\n")
+	b.WriteString(llmHint + "\n\n")
 	b.WriteString("Usage:\n")
 	for _, c := range commandList() {
 		b.WriteString(programLine(c))
@@ -541,6 +542,9 @@ func commandUsage(name string) string {
 	b.WriteString(flagLines(c.flags))
 	b.WriteString("\nGlobal flags:\n")
 	b.WriteString(flagLines(globalFlags))
+	if name != "llm" {
+		b.WriteString("\n" + llmHint + "\n")
+	}
 	return b.String()
 }
 
@@ -559,3 +563,6 @@ func flagLines(defs []flagDef) string {
 	}
 	return b.String()
 }
+
+// llmHint sends a coding agent that reads the help to the full guide.
+const llmHint = "LLMs and coding agents: run \"baumkuchen llm\" first. It prints the full guide."

@@ -7,6 +7,7 @@ Usage:
   baumkuchen bundle [folder] --out FILE
   baumkuchen check [folder] [flags]
   baumkuchen init [folder] [flags]
+  baumkuchen new PATH
   baumkuchen version
   baumkuchen help [command]
 
@@ -16,6 +17,7 @@ Commands:
   bundle   write one file with the program and the posts inside it
   check    say what is wrong with the posts
   init     write the settings file for a new site
+  new      write a new post from a few questions
   version  say which build this is
   help     show this help and stop
 
@@ -119,6 +121,19 @@ Global flags:
   -q, --quiet            say nothing but the result
   -h, --help             show this help and stop
   -V, --version          say which build this is
+===== baumkuchen new --help =====
+baumkuchen new — write a new post from a few questions
+
+Usage:
+  baumkuchen new PATH
+
+Flags:
+
+Global flags:
+  --config PATH          the settings file to read
+  -q, --quiet            say nothing but the result
+  -h, --help             show this help and stop
+  -V, --version          say which build this is
 ===== baumkuchen version --help =====
 baumkuchen version — say which build this is
 
@@ -141,6 +156,7 @@ Usage:
   baumkuchen bundle [folder] --out FILE
   baumkuchen check [folder] [flags]
   baumkuchen init [folder] [flags]
+  baumkuchen new PATH
   baumkuchen version
   baumkuchen help [command]
 
@@ -150,6 +166,7 @@ Commands:
   bundle   write one file with the program and the posts inside it
   check    say what is wrong with the posts
   init     write the settings file for a new site
+  new      write a new post from a few questions
   version  say which build this is
   help     show this help and stop
 

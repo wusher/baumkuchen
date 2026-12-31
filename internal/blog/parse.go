@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"maps"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,6 +32,15 @@ var levelSpec = []struct {
 	{"paragraphs", "short", "Short"},
 	{"page", "medium", "Medium"},
 	{"pages", "long", "Long"},
+}
+
+// DepthHeadings gives the headings in the order of the slider.
+func DepthHeadings() []string {
+	headings := make([]string, len(levelSpec))
+	for i, level := range levelSpec {
+		headings[i] = level.Label
+	}
+	return headings
 }
 
 // The five names above are the only headings that publish a depth. The one
@@ -259,6 +270,11 @@ var colorNames = map[string]bool{
 	"fuchsia": true,
 	"pink":    true,
 	"rose":    true,
+}
+
+// ColorNames lists the accents a post can use, in alphabetical order.
+func ColorNames() []string {
+	return slices.Sorted(maps.Keys(colorNames))
 }
 
 // colorName reads the color line of the front matter. A name that is not one

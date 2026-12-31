@@ -120,6 +120,7 @@ func titleFromName(base string) string {
 
 func (w *work) askPost(path string) (string, error) {
 	title, hasTitle := w.cmd.text("title")
+	title = strings.TrimSpace(title)
 	if strings.ContainsAny(title, "\r\n") {
 		return "", usagef("--title must fit on one line")
 	}
@@ -142,7 +143,6 @@ func (w *work) askPost(path string) (string, error) {
 	if title == "" {
 		title = titleFromName(strings.TrimSuffix(filepath.Base(path), ".md"))
 	}
-	title = strings.TrimSpace(title)
 	yes := w.cmd.bool("yes")
 	if title == "" && (hasTitle || yes) {
 		return "", usagef("write --title with a non-empty title")

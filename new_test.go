@@ -120,14 +120,21 @@ func TestNewMissingFileName(t *testing.T) {
 	})
 	t.Run("blank title", func(t *testing.T) {
 		t.Chdir(t.TempDir())
-		runNew(t, nil, 2, "b___.md", "--title", "   ", "--yes")
-		if _, err := os.Stat("b___.md"); !os.IsNotExist(err) {
+		runNew(t, nil, 2, "___.md", "--title", "   ", "--yes")
+		if _, err := os.Stat("___.md"); !os.IsNotExist(err) {
 			t.Fatalf("expected no post, got %v", err)
 		}
 	})
 	t.Run("empty title with a default", func(t *testing.T) {
 		t.Chdir(t.TempDir())
 		runNew(t, nil, 0, "rivers.md", "--title", "", "--yes")
+		if got, _ := os.ReadFile("rivers.md"); !strings.Contains(string(got), "\n# Rivers\n") {
+			t.Errorf("post %q", got)
+		}
+	})
+	t.Run("blank title with a default", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		runNew(t, nil, 0, "rivers.md", "--title", "   ", "--yes")
 		if got, _ := os.ReadFile("rivers.md"); !strings.Contains(string(got), "\n# Rivers\n") {
 			t.Errorf("post %q", got)
 		}

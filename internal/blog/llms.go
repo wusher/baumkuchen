@@ -10,7 +10,7 @@ var linkLabel = strings.NewReplacer(`\`, `\\`, "[", `\[`, "]", `\]`)
 
 // llmsText follows the public index even when the preview shows drafts.
 func (s *Site) llmsText() ([]byte, error) {
-	if !s.llmsEnabled || s.blockRobots {
+	if LLMSOff(s.llmsEnabled, s.blockRobots) != "" {
 		return nil, nil
 	}
 	line := func(text string) string {

@@ -136,3 +136,9 @@ func (f favicon) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
 	http.ServeContent(w, r, f.name, time.Time{}, bytes.NewReader(f.data))
 }
+
+// InspectFavicon gives the served name, or an empty name if there is no icon.
+func InspectFavicon(src, icon content.Source, file string) (string, error) {
+	f, err := loadFavicon(src, icon, file)
+	return f.name, err
+}

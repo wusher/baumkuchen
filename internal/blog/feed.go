@@ -55,7 +55,7 @@ func escapeLiteralPercents(raw string) string {
 }
 
 func (s *Site) feed() ([]byte, error) {
-	if s.origin == "" {
+	if FeedOff(s.origin) != "" {
 		return nil, nil
 	}
 	feed := atomFeed{

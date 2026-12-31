@@ -1,6 +1,7 @@
 package blog
 
 import (
+	"errors"
 	"image"
 	_ "image/gif"
 	"io/fs"
@@ -29,15 +30,15 @@ func shareImageName(name string) bool {
 	return false
 }
 
-func (s *Site) hasImage(name string) bool {
-	info, err := fs.Stat(s.media, name)
+func hasImage(media fs.FS, name string) bool {
+	info, err := fs.Stat(media, name)
 	return err == nil && info.Mode().IsRegular()
 }
 
 // decodableImage says whether the file holds a picture the program can read.
 // A file with a picture name can still hold something else, such as an SVG.
-func (s *Site) decodableImage(name string) bool {
-	f, err := s.media.Open(name)
+func decodableImage(media fs.FS, name string) bool {
+	f, err := media.Open(name)
 	if err != nil {
 		return false
 	}
@@ -91,7 +92,7 @@ func (s *Site) postImage(p *Post) (string, string) {
 				if p.Image != "" && name != p.Image {
 					continue
 				}
-				if shareImageName(name) && s.hasImage(name) && s.decodableImage(name) {
+				if CheckShareImage(s.media, name) == nil {
 					return name, alt
 				}
 			}
@@ -108,7 +109,7 @@ func (s *Site) shareImage(p *Post, built fs.FS) *shareImage {
 	if name == "" {
 		name = s.image
 	}
-	if !shareImageName(name) || !s.hasImage(name) || !s.decodableImage(name) {
+	if CheckShareImage(s.media, name) != nil {
 		return nil
 	}
 	u := url.URL{Path: "/media/" + name}
@@ -122,4 +123,18 @@ func (s *Site) shareImage(p *Post, built fs.FS) *shareImage {
 		}
 	}
 	return pic
+}
+
+// CheckShareImage distinguishes a missing picture from one the site cannot use.
+func CheckShareImage(media fs.FS, name string) error {
+	if !shareImageName(name) {
+		return errors.New("not a supported image name")
+	}
+	if !hasImage(media, name) {
+		return fs.ErrNotExist
+	}
+	if !decodableImage(media, name) {
+		return errors.New("not a PNG, JPEG, GIF or WebP picture")
+	}
+	return nil
 }

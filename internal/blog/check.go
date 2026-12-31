@@ -276,10 +276,10 @@ func (s *Site) pictureFindings() []Finding {
 		if !shareImageName(name) {
 			f.Kind = KindBadImage
 			f.Message = fmt.Sprintf("image: %q must name a PNG, JPEG, GIF or WebP in the images folder", name)
-		} else if !s.hasImage(name) {
+		} else if !hasImage(s.media, name) {
 			f.Kind = KindMissingPicture
 			f.Message = fmt.Sprintf("image: %s is not in the images folder", name)
-		} else if !s.decodableImage(name) {
+		} else if !decodableImage(s.media, name) {
 			f.Kind = KindBadImage
 			f.Message = fmt.Sprintf("image: %s is not a PNG, JPEG, GIF or WebP picture", name)
 		} else {

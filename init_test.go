@@ -38,7 +38,7 @@ func TestSiteInitDefaults(t *testing.T) {
 	if prompts != "Site title [My blog]: Description (optional): Author (optional): Language [en]: Public address (optional): " {
 		t.Errorf("questions: %q", prompts)
 	}
-	want := "my-blog/baumkuchen.yml\nmy-blog/posts/\nmy-blog/posts/images/\nmy-blog/posts/hello.md\n\nbaumkuchen serve my-blog --open\nbaumkuchen new my-blog/posts/my-first-post.md\n"
+	want := "my-blog/baumkuchen.yml\nmy-blog/posts/\nmy-blog/posts/images/\nmy-blog/posts/hello.md\n\nbaumkuchen serve my-blog --open\nbaumkuchen new my-blog/posts/my-first-post.md\nbaumkuchen doctor my-blog\n"
 	if filepath.ToSlash(out) != want {
 		t.Errorf("output: %q", out)
 	}
@@ -59,7 +59,7 @@ func TestSiteInitDefaults(t *testing.T) {
 		if prompts != "" || siteFile(t, settingsName) != raw {
 			t.Errorf("%v changed defaults or asked %q", args, prompts)
 		}
-		if filepath.ToSlash(out) != "baumkuchen.yml\n\nbaumkuchen serve --open\nbaumkuchen new posts/my-first-post.md\n" {
+		if filepath.ToSlash(out) != "baumkuchen.yml\n\nbaumkuchen serve --open\nbaumkuchen new posts/my-first-post.md\nbaumkuchen doctor\n" {
 			t.Errorf("output: %q", out)
 		}
 	}
@@ -139,12 +139,12 @@ func TestSiteInitBuildAndCheck(t *testing.T) {
 
 func TestSiteInitDoctor(t *testing.T) {
 	for _, dir := range []string{".", "site"} {
-		withDoctor := nextCommands(dir, func(name string) bool { return name == "doctor" })
+		withDoctor := nextCommands(dir, isCommand)
 		want := "baumkuchen doctor"
 		if dir != "." {
 			want += " " + dir
 		}
-		if !strings.HasSuffix(withDoctor, want+"\n") || strings.Contains(nextCommands(dir, isCommand), "doctor") {
+		if !strings.HasSuffix(withDoctor, want+"\n") || strings.Contains(nextCommands(dir, func(string) bool { return false }), "doctor") {
 			t.Errorf("unexpected next commands for %q: %q", dir, withDoctor)
 		}
 	}
@@ -165,7 +165,7 @@ func TestSiteInitForceKeepsLinkedPost(t *testing.T) {
 func TestSiteInitQuotedCommands(t *testing.T) {
 	t.Chdir(t.TempDir())
 	out, _ := runSiteInit(t, "unread", 0, "my blog", "--yes")
-	if !strings.HasSuffix(filepath.ToSlash(out), "baumkuchen serve 'my blog' --open\nbaumkuchen new 'my blog/posts/my-first-post.md'\n") {
+	if !strings.HasSuffix(filepath.ToSlash(out), "baumkuchen serve 'my blog' --open\nbaumkuchen new 'my blog/posts/my-first-post.md'\nbaumkuchen doctor 'my blog'\n") {
 		t.Errorf("commands for a folder with spaces: %q", out)
 	}
 	got := nextCommands("Ada's $blog", func(string) bool { return true })

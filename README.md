@@ -103,7 +103,7 @@ no author, English and no public address. If the address includes a folder,
 the program puts the folder in `base` and the rest in `url`.
 
 The program lists what it wrote or made, then prints the commands to open
-the site and start another post.
+the site, start another post and check the setup.
 
     my-blog/baumkuchen.yml
     my-blog/posts/
@@ -112,6 +112,7 @@ the site and start another post.
 
     baumkuchen serve my-blog --open
     baumkuchen new my-blog/posts/my-first-post.md
+    baumkuchen doctor my-blog
 
 Keep pictures in `posts/images/`. The first post shows all five depths.
 If `baumkuchen.yml` is already there, give `--force` to replace the settings.

@@ -47,6 +47,7 @@ folder and the flags may come in any order after it.
     baumkuchen build ~/blog -o out   # the static site, written into out/
     baumkuchen check ~/blog          # what is wrong with the writing
     baumkuchen check --json ~/blog   # the same report, as JSON
+    baumkuchen doctor ~/blog         # where the settings and posts come from
     baumkuchen bundle ~/blog -o one  # one file with the program and the writing in it
     baumkuchen init my-blog          # the settings file and a first post
     baumkuchen version               # which build this is
@@ -811,6 +812,21 @@ footnote link still works.
 Only the depth on screen is in the page for a reader view or a clipper: the
 others carry `aria-hidden` and `inert`, which is what those tools read. A
 clipping holds one depth, not five.
+
+## The setup
+
+`baumkuchen doctor [folder]` shows which settings and posts the program found,
+which values came from defaults, and how many posts are published or held back.
+It checks the pictures, shows the public address and generated files, and says
+where a build goes and whether the server shows drafts. It reads local files
+without writing anything or using the network. Use `--json` for the same items
+and totals as JSON (schema 1).
+
+An item marked `ok` passed. An optional feature can be `off`. A `warning`
+points out something worth checking. An `error` means the setup needs fixing.
+The report continues after an error and marks dependent checks `skip`.
+The command exits with 1 for any error, 0 otherwise, or 2 for a bad command
+line. Run `baumkuchen check` for the writing itself.
 
 ## The check
 

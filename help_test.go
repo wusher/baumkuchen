@@ -21,7 +21,7 @@ func TestTheHelpMatchesTheGolden(t *testing.T) {
 
 	// act
 	var got bytes.Buffer
-	for _, command := range []string{"", "serve", "build", "bundle", "check", "init", "version", "help"} {
+	for _, command := range []string{"", "serve", "build", "bundle", "check", "doctor", "init", "version", "help"} {
 		heading := "===== baumkuchen (no command) --help =====\n"
 		if command != "" {
 			heading = fmt.Sprintf("===== baumkuchen %s --help =====\n", command)

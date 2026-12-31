@@ -6,6 +6,7 @@ Usage:
   baumkuchen build [folder] [flags]
   baumkuchen bundle [folder] --out FILE
   baumkuchen check [folder] [flags]
+  baumkuchen doctor [folder] [flags]
   baumkuchen init [folder] [flags]
   baumkuchen version
   baumkuchen help [command]
@@ -15,6 +16,7 @@ Commands:
   build    write the static site, then stop
   bundle   write one file with the program and the posts inside it
   check    say what is wrong with the posts
+  doctor   show the setup and what was found
   init     write the settings file for a new site
   version  say which build this is
   help     show this help and stop
@@ -105,6 +107,20 @@ Global flags:
   -q, --quiet            say nothing but the result
   -h, --help             show this help and stop
   -V, --version          say which build this is
+===== baumkuchen doctor --help =====
+baumkuchen doctor — show the setup and what was found
+
+Usage:
+  baumkuchen doctor [folder] [flags]
+
+Flags:
+  --json                 give the report as JSON
+
+Global flags:
+  --config PATH          the settings file to read
+  -q, --quiet            say nothing but the result
+  -h, --help             show this help and stop
+  -V, --version          say which build this is
 ===== baumkuchen init --help =====
 baumkuchen init — write the settings file for a new site
 
@@ -140,6 +156,7 @@ Usage:
   baumkuchen build [folder] [flags]
   baumkuchen bundle [folder] --out FILE
   baumkuchen check [folder] [flags]
+  baumkuchen doctor [folder] [flags]
   baumkuchen init [folder] [flags]
   baumkuchen version
   baumkuchen help [command]
@@ -149,6 +166,7 @@ Commands:
   build    write the static site, then stop
   bundle   write one file with the program and the posts inside it
   check    say what is wrong with the posts
+  doctor   show the setup and what was found
   init     write the settings file for a new site
   version  say which build this is
   help     show this help and stop

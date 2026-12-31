@@ -55,3 +55,31 @@ func TestBuildHelpListsRobots(t *testing.T) {
 		t.Error("build help is missing --robots")
 	}
 }
+
+func TestTheHelpPointsLLMsToTheGuide(t *testing.T) {
+	for _, c := range commandList() {
+		got := commandUsage(c.name)
+		if c.name == "llm" {
+			if strings.Contains(got, llmHint) {
+				t.Error("the help of llm points to itself")
+			}
+			continue
+		}
+		if !strings.HasSuffix(got, "\n\n"+llmHint+"\n") {
+			t.Errorf("the help of %s does not end with the message:\n%s", c.name, got)
+		}
+	}
+	first := "baumkuchen — a blog that carries the same idea at up to five lengths\n\n"
+	if !strings.HasPrefix(programUsage(), first+llmHint+"\n\nUsage:\n") {
+		t.Errorf("the program help does not have the message before Usage:\n%s", programUsage())
+	}
+	for _, argv := range [][]string{{"--help"}, {"-h"}, {"help"}} {
+		var stdout, stderr bytes.Buffer
+		if code := run(argv, &stdout, &stderr); code != 0 {
+			t.Fatalf("%v gave the code %d: %s", argv, code, stderr.String())
+		}
+		if !strings.Contains(stdout.String(), llmHint) {
+			t.Errorf("%v does not show the message", argv)
+		}
+	}
+}

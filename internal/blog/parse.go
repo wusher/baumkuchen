@@ -10,6 +10,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -331,6 +332,14 @@ func parsePost(src content.Source, file string) (*Post, error) {
 		Pinned: truthy(meta["pinned"]),
 		Color:  colorName(meta["color"]),
 		Depth:  depthName(meta["depth"]),
+	}
+	if value := meta["order"]; p.Pinned && value != "" {
+		if order, err := strconv.Atoi(value); err == nil {
+			p.Order = order
+			p.HasOrder = true
+		} else {
+			p.BadOrder = value
+		}
 	}
 	if d, ok := meta["date"]; ok {
 		t, err := time.Parse("2006-01-02", d)

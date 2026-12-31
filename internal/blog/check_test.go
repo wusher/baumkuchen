@@ -378,3 +378,27 @@ func TestCheckReadsPictureNamesAsHTMLAttributes(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckPinnedOrder(t *testing.T) {
+	dir := t.TempDir()
+	postFile(t, dir, "bad.md", "---\npinned: true\norder: first\n---\n", "Bad")
+	postFile(t, dir, "blank.md", "---\npinned: true\norder: \n---\n", "Blank")
+	postFile(t, dir, "good.md", "---\npinned: true\norder: 007\n---\n", "Good")
+	postFile(t, dir, "post.md", "---\norder: first\n---\n", "Post")
+	write(t, dir, "empty.md", "---\npinned: true\norder: 99999999999999999999\n---\n# Empty\n")
+
+	want := map[string]string{"bad": `"first"`, "empty": `"99999999999999999999"`}
+	for _, f := range testSite(t, dir).Check().Findings {
+		if f.Kind != "bad-order" {
+			continue
+		}
+		value, ok := want[f.Slug]
+		if !ok || f.Level != LevelWarning || f.File != f.Slug+".md" || !strings.Contains(f.Message, value) {
+			t.Errorf("unexpected order finding: %+v", f)
+		}
+		delete(want, f.Slug)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing order warnings for %v", want)
+	}
+}

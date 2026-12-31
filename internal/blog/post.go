@@ -50,6 +50,12 @@ type Post struct {
 	// Pinned holds a page at the top of the index and takes its furniture
 	// away: no tag, no date, no depth count. It is a page, not a post.
 	Pinned bool
+	// Order puts lower numbers first among pinned pages.
+	Order int
+	// HasOrder keeps an order of zero apart from a missing or unreadable order.
+	HasOrder bool
+	// BadOrder holds the value the check warns about on a pinned page.
+	BadOrder string
 	// Color names the accent this page takes, from the list in parse.go. An
 	// empty one leaves the site's own accent in place.
 	Color string

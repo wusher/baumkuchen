@@ -33,7 +33,8 @@ type Store struct {
 
 	mu sync.RWMutex
 	// posts holds every file that carries a depth, drafts among them, in the
-	// order the index shows: pinned first, then the newest date.
+	// order the index shows. Pinned pages come first, lowest order first,
+	// then pages without an order. Ties and posts go newest first.
 	posts []*Post
 	// incomplete holds the files that carry no depth at all. They cannot
 	// render, so they reach neither the index nor the built site.
@@ -205,10 +206,21 @@ func (s *Store) Refresh() error {
 			incomplete = append(incomplete, p)
 		}
 	}
-	// two stable sorts: the newest first, and then the pinned pages lifted to
-	// the top with that order kept inside each group
-	sort.SliceStable(posts, func(i, j int) bool { return posts[i].Date.After(posts[j].Date) })
-	sort.SliceStable(posts, func(i, j int) bool { return posts[i].Pinned && !posts[j].Pinned })
+	sort.SliceStable(posts, func(i, j int) bool {
+		a, b := posts[i], posts[j]
+		if a.Pinned != b.Pinned {
+			return a.Pinned
+		}
+		if a.Pinned {
+			if a.HasOrder != b.HasOrder {
+				return a.HasOrder
+			}
+			if a.HasOrder && a.Order != b.Order {
+				return a.Order < b.Order
+			}
+		}
+		return a.Date.After(b.Date)
+	})
 	sort.Slice(incomplete, func(i, j int) bool { return incomplete[i].Slug < incomplete[j].Slug })
 
 	s.mu.Lock()

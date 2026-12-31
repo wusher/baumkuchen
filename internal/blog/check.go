@@ -31,6 +31,8 @@ const (
 	KindDuplicateDepth = "duplicate-depth"
 	// KindBadDate is a date that cannot be read.
 	KindBadDate = "bad-date"
+	// KindBadOrder is an unreadable order on a pinned page.
+	KindBadOrder = "bad-order"
 	// KindDuplicateSlug is two files that want the same address.
 	KindDuplicateSlug = "duplicate-slug"
 	// KindMissingPicture is a picture a post points at that is not there.
@@ -98,10 +100,12 @@ func (s *Site) Check() Report {
 	}
 	for _, p := range s.store.Index() {
 		report.Findings = append(report.Findings, s.dateFindings(p)...)
+		report.Findings = append(report.Findings, orderFindings(p)...)
 	}
 	// a file with no depth is not in the index, but its date is still written
 	for _, p := range s.store.Incomplete() {
 		report.Findings = append(report.Findings, s.dateFindings(p)...)
+		report.Findings = append(report.Findings, orderFindings(p)...)
 	}
 	for _, d := range s.store.Duplicates() {
 		report.add(Finding{
@@ -182,6 +186,19 @@ func (s *Site) duplicateFindings(p *Post) []Finding {
 		})
 	}
 	return out
+}
+
+func orderFindings(p *Post) []Finding {
+	if !p.Pinned || p.BadOrder == "" {
+		return nil
+	}
+	return []Finding{{
+		Level:   LevelWarning,
+		Kind:    KindBadOrder,
+		Slug:    p.Slug,
+		File:    p.File,
+		Message: fmt.Sprintf("the order %q is not a whole number and is ignored", p.BadOrder),
+	}}
 }
 
 // dateFindings says what is wrong with the date of a post.

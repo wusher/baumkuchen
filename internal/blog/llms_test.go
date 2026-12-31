@@ -7,6 +7,7 @@ import (
 
 func TestLLMSIndex(t *testing.T) {
 	_, dir := siteWithPosts(t)
+	postFile(t, dir, "projects.md", "---\ndate: 2024-01-01\npinned: true\norder: 1\n---\n", "Projects")
 	write(t, dir, "recent.md", "---\ndate: 2026-02-01\n---\n# Recent\n\n# Sentence\n\nA **new** post.\n")
 	site := testSite(t, dir)
 	site.llmsEnabled = true
@@ -27,6 +28,7 @@ func TestLLMSIndex(t *testing.T) {
 
 ## Pages
 
+- [Projects](https://example.org/blog/post/projects/): A short line about it.
 - [About](https://example.org/blog/post/about/): A short line about it.
 
 ## Posts

@@ -318,3 +318,40 @@ func TestTheMarkChangesWhenTheWindowHasPassed(t *testing.T) {
 		t.Error("the mark of the writing did not change when a file was added")
 	}
 }
+
+func TestPinnedOrder(t *testing.T) {
+	dir := t.TempDir()
+	postFile(t, dir, "about.md", "---\npinned: true\norder: 1\ndate: 2026-01-01\n---\n", "About")
+	postFile(t, dir, "projects.md", "---\npinned: true\norder: 1\ndate: 2026-02-01\n---\n", "Projects")
+	postFile(t, dir, "colophon.md", "---\npinned: true\norder: 2\ndate: 2026-03-01\n---\n", "Colophon")
+	postFile(t, dir, "now.md", "---\npinned: true\ndate: 2026-12-01\n---\n", "Now")
+	s := NewStore(dir)
+	if err := s.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	const want = "projects,about,colophon,now"
+	for name, posts := range map[string][]*Post{"Index": s.Index(), "Published": s.Published()} {
+		if got := strings.Join(slugs(posts), ","); got != want {
+			t.Errorf("%s = %s, want %s", name, got, want)
+		}
+	}
+}
+
+func TestPinnedOrderValues(t *testing.T) {
+	dir := t.TempDir()
+	postFile(t, dir, "negative.md", "---\npinned: true\norder: -3\ndate: 2026-01-01\n---\n", "Negative")
+	postFile(t, dir, "zero.md", "---\npinned: true\norder: 0\ndate: 2026-02-01\n---\n", "Zero")
+	postFile(t, dir, "one.md", "---\npinned: true\norder: +1\ndate: 2026-03-01\n---\n", "One")
+	postFile(t, dir, "bad.md", "---\npinned: true\norder: first\ndate: 2026-04-01\n---\n", "Bad")
+	postFile(t, dir, "blank.md", "---\npinned: true\norder: \ndate: 2026-05-01\n---\n", "Blank")
+	postFile(t, dir, "old.md", "---\norder: -9\ndate: 2026-06-01\n---\n", "Old")
+	postFile(t, dir, "new.md", "---\ndate: 2026-07-01\n---\n", "New")
+	s := NewStore(dir)
+	if err := s.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	const want = "negative,zero,one,blank,bad,new,old"
+	if got := strings.Join(slugs(s.Index()), ","); got != want {
+		t.Errorf("index = %s, want %s", got, want)
+	}
+}

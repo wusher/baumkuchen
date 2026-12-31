@@ -86,6 +86,30 @@ func TestSiteInitAnswers(t *testing.T) {
 	}
 }
 
+func TestSiteInitNoncharacters(t *testing.T) {
+	for _, title := range []string{"Rivers\uffff", "Rivers\ufffe"} {
+		t.Run(title, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			runSiteInit(t, title+"\n\n\n\n\n", 0, "site")
+			f, err := blog.Load([]byte(siteFile(t, "site/baumkuchen.yml")))
+			if err != nil || f.Title != title {
+				t.Fatalf("%q: %+v %v", title, f, err)
+			}
+		})
+	}
+}
+
+func TestSiteInitDescriptionAndAuthor(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const special = "\x7f\u009b\ufffe\uffff"
+	const description, author = "Rivers" + special, "Ada" + special
+	runSiteInit(t, "\n"+description+"\n"+author+"\n\n\n", 0, "site")
+	file, err := blog.Load([]byte(siteFile(t, "site/baumkuchen.yml")))
+	if err != nil || file.Description != description || file.Author != author {
+		t.Fatalf("settings: %+v, %v", file, err)
+	}
+}
+
 func TestSiteInitRetries(t *testing.T) {
 	t.Chdir(t.TempDir())
 	_, prompts := runSiteInit(t, "\n\n\nbad_tag\nfr\nftp://a\nhttps:///blog\nhttps://a/blog?\nhttps://a/blog#x\nhttps://ada.github.io/\n", 0)
@@ -193,9 +217,38 @@ func TestSiteInitAddressPath(t *testing.T) {
 
 func TestSiteInitYesControlFolder(t *testing.T) {
 	t.Chdir(t.TempDir())
-	runSiteInit(t, "", 0, "--yes", "my\x7fblog")
-	raw := siteFile(t, "my\x7fblog/baumkuchen.yml")
-	if _, err := blog.Load([]byte(raw)); err != nil {
-		t.Fatalf("settings do not read: %v", err)
+	for _, ch := range []string{"\x7f", "\ufffe", "\uffff"} {
+		dir := "my" + ch + "blog"
+		runSiteInit(t, "", 0, "--yes", dir)
+		file, err := blog.Load([]byte(siteFile(t, filepath.Join(dir, settingsName))))
+		if err != nil || file.Title != "My"+ch+"blog" {
+			t.Fatalf("settings: %+v, %v", file, err)
+		}
+	}
+}
+
+func TestSiteInitInvalidSettings(t *testing.T) {
+	t.Chdir(t.TempDir())
+	var out strings.Builder
+	cmd := &commandLine{folder: "site", values: map[string]string{"yes": "true"}}
+	w := &work{cmd: cmd, out: &out}
+	// A broken template must fail even when every answer is safe to quote.
+	tryInit := func() {
+		t.Helper()
+		err := w.initFrom(starterSettings + "\nheading: [\n")
+		if err == nil || !strings.Contains(err.Error(), "do not make valid settings") || out.Len() != 0 {
+			t.Fatalf("invalid settings: %v, output %q", err, out.String())
+		}
+	}
+	tryInit()
+	if _, err := os.Stat("site"); !os.IsNotExist(err) {
+		t.Fatalf("expected no site folder, got %v", err)
+	}
+	const old = "title: Original\n"
+	write(t, "site/baumkuchen.yml", old)
+	cmd.values["force"] = "true"
+	tryInit()
+	if got := siteFile(t, "site/baumkuchen.yml"); got != old {
+		t.Fatalf("replaced settings with %q", got)
 	}
 }

@@ -13,6 +13,10 @@ import (
 )
 
 func (w *work) init() error {
+	return w.initFrom(starterSettings)
+}
+
+func (w *work) initFrom(template string) error {
 	dir := w.cmd.folder
 	if dir == "" {
 		dir = "."
@@ -31,7 +35,7 @@ func (w *work) init() error {
 	if err != nil {
 		return err
 	}
-	settings, err := w.siteSettings(titleFromName(filepath.Base(abs)))
+	settings, err := w.siteSettings(template, titleFromName(filepath.Base(abs)))
 	if err != nil {
 		return err
 	}
@@ -111,7 +115,7 @@ func nextCommands(dir string, known func(string) bool) string {
 	return lines
 }
 
-func (w *work) siteSettings(title string) (string, error) {
+func (w *work) siteSettings(template, title string) (string, error) {
 	values := map[string]string{"title": title, "lang": "en", "author": "", "url": "", "base": ""}
 	if !w.cmd.bool("yes") {
 		q := w.questions()
@@ -154,7 +158,7 @@ func (w *work) siteSettings(title string) (string, error) {
 	}
 
 	// Replace only the answered lines, keeping the comments and spacing.
-	lines := strings.Split(starterSettings, "\n")
+	lines := strings.Split(template, "\n")
 	for i, line := range lines {
 		key, _, _ := strings.Cut(line, ":")
 		if value, ok := values[key]; ok {
@@ -169,13 +173,13 @@ func (w *work) siteSettings(title string) (string, error) {
 	return settings, nil
 }
 
-// Quote a value as a double-quoted YAML scalar. JSON leaves DEL and the C1
-// characters raw, but YAML does not allow them, so write them as escapes.
+// JSON leaves DEL, C1 controls, U+FFFE and U+FFFF raw. Escape them
+// so YAML can read the quoted value unchanged.
 func yamlQuote(value string) string {
 	quoted, _ := json.Marshal(value)
 	var b strings.Builder
 	for _, r := range string(quoted) {
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || r == '\uFFFE' || r == '\uFFFF' {
 			fmt.Fprintf(&b, `\u%04X`, r)
 		} else {
 			b.WriteRune(r)

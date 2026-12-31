@@ -93,15 +93,25 @@ errors=0; warnings=0; drafts_n=0; files_n=0; grand=0
 body_file="$(mktemp)"; count_file="$(mktemp)"
 trap 'rm -f "$body_file" "$count_file"' EXIT
 
-# ---- the order of the rows: pinned first, then the newest, as on the index ----
+# ---- the order of the rows: pinned first by order, then newest, as on the index ----
 sorted="$(
 for f in "${files[@]}"; do
-  [ -e "$f" ] || { printf '9\t0000-00-00\t%s\n' "$f"; continue; }
+  [ -e "$f" ] || { printf '9\t0000-00-00\t0\t1\t0\t%s\n' "$f"; continue; }
   fm="$(awk 'NR==1 && /^---/ {fm=1; next} fm && /^---/ {exit} fm' "$f")"
   d="$(printf '%s\n' "$fm" | awk -F': *' 'tolower($1)=="date" {print $2; exit}')"
   [ -n "$d" ] || d="$(date -r "$f" +%F 2>/dev/null)"
   [ -n "$d" ] || d="0000-00-00"
   pin=1; printf '%s\n' "$fm" | grep -qiE '^pinned:[[:space:]]*(true|yes|on|1)[[:space:]]*$' && pin=0
+  unordered=1; order=0
+  if [ "$pin" = 0 ] && [ "$by_words" = 0 ]; then
+    value="$(awk 'tolower($0) ~ /^[[:space:]]*order[[:space:]]*:/ {
+      sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]]*$/, ""); value=$0
+    } END { print value }' <<< "$fm")"
+    # The integer test rejects overflow. Numeric sort needs the plus sign removed.
+    if [[ "$value" =~ ^[+-]?[0-9]+$ ]] && [ "$value" -eq "$value" ] 2>/dev/null; then
+      unordered=0; order="${value#+}"
+    fi
+  fi
   # the total, for --words; the row itself counts again with the full rule
   tot="$(awk '
     NR==1 && /^---[[:space:]]*$/ { fm=1; next }
@@ -119,8 +129,8 @@ for f in "${files[@]}"; do
       if (t ~ /^:::/) { next }
       prev=""; n += NF }
     END { printf "%08d\n", n }' "$f")"
-  printf '%s\t%s\t%s\t%s\n' "$pin" "$d" "$tot" "$f"
-done | if [ "$by_words" = 1 ]; then sort -t$'\t' -k3,3r; else sort -t$'\t' -k1,1n -k2,2r; fi | cut -f4
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$pin" "$d" "$tot" "$unordered" "$order" "$f"
+done | if [ "$by_words" = 1 ]; then sort -t$'\t' -k3,3r; else sort -s -t$'\t' -k1,1n -k4,4n -k5,5n -k2,2r; fi | cut -f6
 )"
 
 printf '%b%s  %s%b\n\n' "${HEAD}" "$I_HEAD" "$POSTS" "$OFF"

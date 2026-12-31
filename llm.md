@@ -59,6 +59,8 @@ By default, drafts show on the loopback server and stay out of builds.
 Optional front matter includes `pinned: true` for a page at the top of the
 index, `depth` for the opening depth (lowercase heading name) and `color`
 for the accent. Choose a color from {{.Colors}}.
+On pinned pages, `order` takes a whole number, lowest first, with the
+newest first for ties and pages without a number last.
 
 ## Publish
 

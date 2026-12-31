@@ -541,15 +541,16 @@ from disk.
 
 ## draft and pinned
 
-Two front matter properties change where a file goes.
+Three front matter properties change where a file goes.
 
     ---
     date: 2026-08-14
     tag: materials
-    draft: true      # on the index while you run it, never in the build
-    pinned: true     # first on the index, and a page, not a post
-    color: emerald   # this page's accent
-    depth: short     # the depth it opens at
+    draft: true
+    pinned: true
+    order: 1
+    color: emerald
+    depth: short
     ---
 
 `true`, `yes`, `on` and `1` all mean yes, in any case. Anything else means no.
@@ -565,8 +566,16 @@ reach it. On any other address they are held back and their addresses give a
 **pinned** — the page sits above every post on the index, whatever its date,
 and it drops the furniture of a post: no tag, no date, no depth count. It shows
 the title and the reading time only, and its own page carries no meta line. It
-keeps the depth slider if it holds more than one depth. Two pinned pages keep
-the newest first.
+keeps the depth slider if it holds more than one depth. By default the newest
+pinned page comes first.
+
+**order** — give a pinned page a whole number to set its place. The lowest
+number comes first. Zero and negative numbers count. Pages with the same
+number go newest first, followed by pages without a number, also newest
+first. A blank `order:` leaves the page without a number. If the value
+cannot be read as an integer, the program ignores it and `baumkuchen check`
+warns about it. On an unpinned post, `order` has no effect and gives no
+warning.
 
 The pinned pages stand in a row across the top of the index, with no label over
 them, and the posts follow with no label either. The row wraps onto the next
@@ -954,7 +963,8 @@ Every finding holds:
 * `level` — `error` or `warning`
 * `kind` — what it is about, so a script can pick it out. The kinds are
   `missing-depths` (a post that does not carry every depth), `bad-date` (a
-  date that cannot be read), `duplicate-depth` (a depth written under more
+  date that cannot be read), `bad-order` (an invalid order on a pinned page),
+  `duplicate-depth` (a depth written under more
   than one heading: both sections show, joined in file order), `duplicate-slug` (two files that want the same
   address), `missing-picture` (a picture that is missing) and `bad-image`
   (an invalid name or format on an `image:` line)

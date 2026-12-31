@@ -65,6 +65,18 @@ func TestLLMGuide(t *testing.T) {
 		}
 	}
 	require(versionLine())
+	require("order: 1")
+	require("order: 2")
+	foundPinnedOrder := false
+	for _, paragraph := range strings.Split(guide, "\n\n") {
+		if strings.Contains(paragraph, "pinned: true") && strings.Contains(paragraph, "order: 1") {
+			foundPinnedOrder = true
+			break
+		}
+	}
+	if !foundPinnedOrder {
+		t.Error("guide lacks an order example for pinned pages")
+	}
 	for _, heading := range blog.DepthHeadings() {
 		require("\n# " + heading + "\n")
 	}

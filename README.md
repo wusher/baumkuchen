@@ -549,6 +549,7 @@ Three front matter properties change where a file goes.
     tag: materials
     draft: true
     pinned: true
+    # Lowest number first
     order: 1
     color: emerald
     depth: short
@@ -575,8 +576,12 @@ number comes first. Zero and negative numbers count. Pages with the same
 number go newest first, followed by pages without a number, also newest
 first. A blank `order:` leaves the page without a number. If the value
 cannot be read as an integer, the program ignores it and `baumkuchen check`
-warns about it. On an unpinned post, `order` has no effect and gives no
-warning.
+warns about it. Posts ignore `order` without a warning and always sort by
+`date`, newest first.
+
+For example, set `pinned: true` in both `about.md` and `colophon.md`. Give
+`about.md` `order: 1` and `colophon.md` `order: 2`. About comes first even
+if Colophon is newer.
 
 The pinned pages stand in a row across the top of the index, with no label over
 them, and the posts follow with no label either. The row wraps onto the next
@@ -964,7 +969,8 @@ Every finding holds:
 * `level` — `error` or `warning`
 * `kind` — what it is about, so a script can pick it out. The kinds are
   `missing-depths` (a post that does not carry every depth), `bad-date` (a
-  date that cannot be read), `bad-order` (an invalid order on a pinned page),
+  date that cannot be read), `bad-order` (a warning when a pinned page has
+  a nonblank `order` that is not a whole number),
   `duplicate-depth` (a depth written under more
   than one heading: both sections show, joined in file order), `duplicate-slug` (two files that want the same
   address), `missing-picture` (a picture that is missing) and `bad-image`

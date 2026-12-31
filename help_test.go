@@ -83,3 +83,22 @@ func TestTheHelpPointsLLMsToTheGuide(t *testing.T) {
 		}
 	}
 }
+
+func TestTheReadmeKeepsTheSettingsSentenceWithLLM(t *testing.T) {
+	data, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if strings.Contains(text, "This command works even without a settings file.") {
+		t.Error(`the README says "This command" where it means baumkuchen llm`)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(text), " "), "`baumkuchen llm` works even without a settings file.") {
+		t.Error("the README does not say that baumkuchen llm works without a settings file")
+	}
+	for i, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, "llm") && len(line) > 80 && !strings.HasPrefix(line, "|") {
+			t.Errorf("README line %d is %d characters long", i+1, len(line))
+		}
+	}
+}

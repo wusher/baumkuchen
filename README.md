@@ -59,9 +59,10 @@ path and the flags may come in any order after it.
 `baumkuchen serve ~/blog` are the same command.
 
 Tell a coding agent to run `baumkuchen llm` for a Markdown guide to setting
-up a site and writing posts. The `--help` of the program and of each
-command points the agent to `baumkuchen llm`. This command works even without a settings file.
-The separate `llms` setting publishes `/llms.txt` for readers of the site.
+up a site and writing posts. `baumkuchen llm` works even without a settings
+file. The `--help` of the program and of each command points the agent to
+`baumkuchen llm`. The separate `llms` setting publishes `/llms.txt` for
+readers of the site.
 
 Every command understands `--config PATH`, `--quiet` and `--help`. Each
 command has flags of its own, and `baumkuchen <command> --help` lists them.

@@ -41,7 +41,7 @@ it stops and leaves the file as it is.
 ## The commands
 
 The program has a command for each thing it does. The command comes first; the
-folder and the flags may come in any order after it.
+path and the flags may come in any order after it.
 
     baumkuchen serve ~/blog          # the live site, on the loopback address
     baumkuchen build ~/blog -o out   # the static site, written into out/
@@ -49,6 +49,7 @@ folder and the flags may come in any order after it.
     baumkuchen check --json ~/blog   # the same report, as JSON
     baumkuchen bundle ~/blog -o one  # one file with the program and the writing in it
     baumkuchen init my-blog          # the settings file and a first post
+    baumkuchen new posts/why-rivers-meander.md  # a new post
     baumkuchen version               # which build this is
     baumkuchen help                  # the same help, as a command
 
@@ -86,6 +87,31 @@ Both work the same whether the writing is in a folder or inside the program.
 be served right away. The post is written once: when it is there, it is the
 writer's, and `init` does not write over it.
 
+## A new post
+
+Give `baumkuchen new PATH` a file name relative to the current folder. It adds
+`.md` if you leave it off and makes any missing folders. You can start without
+a settings file.
+
+    $ baumkuchen new posts/why-rivers-meander.md
+    Title [Why rivers meander]:
+    Date [2026-12-30]:
+    Tag (optional): geography
+    Draft? [Y/n]:
+    posts/why-rivers-meander.md
+
+Press Enter to keep the title from the file name, today's local date, no tag
+and a draft. In the title, hyphens and underscores become spaces and the first
+letter is capitalized. Write the date as `YYYY-MM-DD`. Answer `y` or `n` for a
+draft (`yes` and `no` work too, in either case). The five depths start empty.
+An empty depth does not publish.
+
+The questions go to stderr even with `--quiet`. On success the command prints
+only the path to stdout and exits with 0. It never overwrites a file. An
+existing file or folder gives code 1 before the first question. If input ends
+early, the command exits with 1 and writes no file. A missing path, an extra
+path or an extension other than `.md` gives code 2.
+
 ## Where the writing comes from
 
 The first one that is given wins: the folder named on the command line, then
@@ -99,8 +125,8 @@ settings inside it is not used, and the writing comes from the program.
 
 Name one folder only, as the argument. A folder that is not there is reported
 by name, rather than quietly giving an empty site. A folder whose name is the
-name of a command — `build`, `check`, `serve` — is written with a path in front
-of it, as in `./build`, so that there is never a doubt about what it is.
+name of a command — `build`, `check`, `serve`, `new` — is written with a path in
+front of it. Write `./new` for the folder. Bare `new` runs the command.
 
 ### One file with the writing inside
 
@@ -939,6 +965,9 @@ that:
     scripts/audit.sh         # what is written, and what is wrong with it
     scripts/link-posts.sh    # point ./posts at the folder where the writing lives
     scripts/smoke.sh         # the finished program, out of the repository
+
+Use `baumkuchen new PATH` to start a draft from the command line with a file
+name of your choice.
 
 `new-draft.sh` asks for the title, or takes it as an argument. It builds the
 file name from the title (lower case, hyphens), refuses to write over a file

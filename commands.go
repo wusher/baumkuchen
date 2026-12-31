@@ -27,6 +27,7 @@ var errQuiet = errors.New("quiet")
 
 // work is one run of the program: what was asked for, and where to say it.
 type work struct {
+	in  io.Reader
 	out io.Writer // where the result goes
 	err io.Writer // where the log goes
 	cmd *commandLine
@@ -43,12 +44,15 @@ type work struct {
 }
 
 // dispatch reads the command line and does what it asks.
-func dispatch(argv []string, stdout, stderr io.Writer) error {
+func dispatch(argv []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	cmd, err := readArgs(argv)
 	if err != nil {
 		return err
 	}
-	w := &work{out: stdout, err: stderr, cmd: cmd}
+	if stdin == nil {
+		stdin = strings.NewReader("")
+	}
+	w := &work{in: stdin, out: stdout, err: stderr, cmd: cmd}
 	w.setupLog()
 	if cmd.name == "help" {
 		return w.help()

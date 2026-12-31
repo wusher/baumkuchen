@@ -168,6 +168,34 @@ func TestThePagesStandInARow(t *testing.T) {
 	}
 }
 
+func TestThePagesUnderTheHeaderAreCentered(t *testing.T) {
+	// arrange
+	css := readFile(t, filepath.Join("..", "..", "static", "style.css"))
+	ruleOf := func(sel string) string {
+		i := strings.Index(css, sel+" {")
+		if i < 0 {
+			t.Fatalf("the stylesheet holds no rule for %q", sel)
+		}
+		rule := css[i:]
+		if end := strings.Index(rule, "}"); end > 0 {
+			rule = rule[:end]
+		}
+		return rule
+	}
+
+	// act
+	row := ruleOf("main > .feed.pinned:first-child")
+	header := ruleOf("header.site")
+
+	// assert
+	if !strings.Contains(row, "margin-top: -1rem") {
+		t.Error("the row right under the header does not pull up by 1rem")
+	}
+	if !strings.Contains(header, "margin-bottom: 2.4rem") {
+		t.Error("the room under the header changed")
+	}
+}
+
 // fileName gives a file its own name, so two files in one folder cannot hold
 // the same slug.
 func fileName(i int) string {

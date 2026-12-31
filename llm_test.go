@@ -50,16 +50,13 @@ func TestLLMGuide(t *testing.T) {
 	t.Chdir(t.TempDir())
 	guide := runGuide(t)
 	lines := strings.Split(strings.TrimSuffix(guide, "\n"), "\n")
-	if len(lines) >= 150 {
-		t.Errorf("guide has %d lines, want fewer than 150", len(lines))
+	if len(lines) >= 200 {
+		t.Errorf("guide has %d lines, want fewer than 200", len(lines))
 	}
 	for _, line := range lines {
 		if (strings.Contains(line, "baumkuchen init") || strings.Contains(line, "baumkuchen new")) && !strings.Contains(line, "--yes") {
 			t.Errorf("command could ask questions: %s", line)
 		}
-	}
-	if strings.Contains(guideText, "doctor") {
-		t.Error("llm.md mentions doctor")
 	}
 	require := func(s string) {
 		t.Helper()
@@ -116,4 +113,66 @@ func TestLLMGuide(t *testing.T) {
 	}
 	_, global, _ := strings.Cut(commands, "Global flags\n")
 	checkFlags("global flags", global, globalFlags)
+}
+
+func TestLLMSetup(t *testing.T) {
+	t.Chdir(t.TempDir())
+	guide := runGuide(t)
+	var commands []string
+	for _, block := range strings.Split(guide, "```sh\n")[1:] {
+		example, _, _ := strings.Cut(block, "\n```")
+		commands = append(commands, strings.Split(example, "\n")...)
+	}
+	want := []string{"init", "new", "doctor", "check", "build"}
+	if len(commands) != len(want) {
+		t.Fatalf("want examples for %v, got %q", want, commands)
+	}
+	for i, line := range commands {
+		args := strings.Fields(line)
+		if len(args) < 2 || args[0] != "baumkuchen" || args[1] != want[i] {
+			t.Fatalf("expected baumkuchen %s, got %q", want[i], line)
+		}
+		var out, stderr bytes.Buffer
+		if code := run(args[1:], &out, &stderr); code != 0 {
+			t.Fatalf("%s gave code %d\n%s%s", line, code, out.String(), stderr.String())
+		}
+	}
+}
+
+func TestLLMPublishAndTroubleshoot(t *testing.T) {
+	t.Chdir(t.TempDir())
+	guide := runGuide(t)
+	_, rest, ok := strings.Cut(guide, "\n## Publish\n")
+	if !ok {
+		t.Fatal("missing Publish heading")
+	}
+	publish, trouble, ok := strings.Cut(rest, "\n## Troubleshoot\n")
+	if !ok {
+		t.Fatal("missing Troubleshoot heading")
+	}
+	for _, s := range []string{"baumkuchen build", "base: /repo", "links: slash", "`url`"} {
+		if !strings.Contains(publish, s) {
+			t.Errorf("Publish lacks %q", s)
+		}
+	}
+	trouble, _, _ = strings.Cut(trouble, "\n## ")
+	_, afterDoctor, ok := strings.Cut(trouble, "doctor --json")
+	if !ok || !strings.Contains(afterDoctor, "check --json") {
+		t.Error("expected doctor --json followed by check --json")
+	}
+	for _, symptom := range []string{
+		"A post does not show",
+		"404 for a link on the host",
+		"Broken styles on a project page",
+		"No favicon",
+		"No sitemap or feed",
+		"The server does not start",
+	} {
+		_, row, found := strings.Cut(trouble, "\n| "+symptom+" |")
+		row, _, _ = strings.Cut(row, "\n")
+		cells := strings.Split(row, "|")
+		if !found || len(cells) != 3 || strings.TrimSpace(cells[0]) == "" || strings.TrimSpace(cells[1]) == "" {
+			t.Errorf("missing cause or fix for %q", symptom)
+		}
+	}
 }

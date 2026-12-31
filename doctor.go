@@ -120,19 +120,11 @@ const noSource = "no posts folder"
 var unknownSetting = regexp.MustCompile(`field (.+?) not found in type blog\.File`)
 
 func (r *doctorReport) posts(w *work, set *settings) content.Source {
-	source := "settings"
-	switch {
-	case w.cmd.folder != "":
-		source = "argument"
-	case os.Getenv("BAUMKUCHEN_POSTS") != "":
-		source = "BAUMKUCHEN_POSTS"
-	case set.from == "":
+	if w.cmd.folder == "" && os.Getenv("BAUMKUCHEN_POSTS") == "" && set.from == "" {
 		r.add("skip", "posts", unreadSettings)
 		return nil
-	case !set.names("posts"):
-		source = "default"
 	}
-	src, err := w.source(set)
+	src, source, err := w.sourceFrom(set)
 	if err != nil {
 		message := err.Error()
 		if source == "argument" {
@@ -140,9 +132,6 @@ func (r *doctorReport) posts(w *work, set *settings) content.Source {
 		}
 		r.add("error", "posts", message)
 		return nil
-	}
-	if _, inside := src.(*content.FS); inside {
-		source = "bundle"
 	}
 	where := fmt.Sprintf("%s (%s): ", src.Label(), source)
 	store := blog.NewStoreFrom(src)

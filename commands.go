@@ -196,51 +196,59 @@ func (w *work) bundledContent() (fs.FS, error) {
 // The posts are the ones it carries, and not the posts folder of the folder
 // it happens to run in.
 func (w *work) postsFolder(set *settings) (folder string, inside bool, err error) {
+	folder, inside, _, err = w.postsWhere(set)
+	return folder, inside, err
+}
+
+// postsWhere is postsFolder, and also says which source the folder came from:
+// argument, BAUMKUCHEN_POSTS, settings or default. The posts inside the
+// program are "default" here; the caller says "bundle" when it uses them.
+func (w *work) postsWhere(set *settings) (folder string, inside bool, source string, err error) {
 	if w.cmd.folder != "" {
 		if !content.NewDir(w.cmd.folder).Exists() {
-			return "", false, fmt.Errorf("no folder at %s", w.cmd.folder)
+			return "", false, "argument", fmt.Errorf("no folder at %s", w.cmd.folder)
 		}
 		if set != nil && set.names("posts") && set.from != "" &&
 			sameFolder(set.from, w.cmd.folder) {
 			folder = set.resolve(set.file.Posts)
 			if content.NewDir(folder).Exists() {
-				return folder, false, nil
+				return folder, false, "settings", nil
 			}
-			return "", false, namedPostsError(folder)
+			return "", false, "settings", namedPostsError(folder)
 		}
-		return w.cmd.folder, false, nil
+		return w.cmd.folder, false, "argument", nil
 	}
 	if env := os.Getenv("BAUMKUCHEN_POSTS"); env != "" {
 		if !content.NewDir(env).Exists() {
-			return "", false, fmt.Errorf("BAUMKUCHEN_POSTS: no folder at %s", env)
+			return "", false, "BAUMKUCHEN_POSTS", fmt.Errorf("BAUMKUCHEN_POSTS: no folder at %s", env)
 		}
-		return env, false, nil
+		return env, false, "BAUMKUCHEN_POSTS", nil
 	}
 	if set.inside {
-		return "", true, nil
+		return "", true, "default", nil
 	}
 	if set.file.Posts != "" {
 		folder = set.resolve(set.file.Posts)
 		if content.NewDir(folder).Exists() {
-			return folder, false, nil
+			return folder, false, "settings", nil
 		}
 		// a folder the settings name that is not there is a fault, and the
 		// writing is not looked for anywhere else. The one way out is a
 		// program that carries its own posts, when the name is only missing.
 		if info, statErr := os.Stat(folder); statErr == nil && !info.IsDir() {
-			return "", false, namedPostsError(folder)
+			return "", false, "settings", namedPostsError(folder)
 		}
 		if set.names("posts") {
 			files, err := w.bundledContent()
 			if err != nil {
-				return "", false, err
+				return "", false, "settings", err
 			}
 			if files == nil {
-				return "", false, namedPostsError(folder)
+				return "", false, "settings", namedPostsError(folder)
 			}
 		}
 	}
-	return "", true, nil
+	return "", true, "default", nil
 }
 
 // namedPostsError says what is wrong with a posts folder the settings name:
@@ -272,22 +280,29 @@ func sameFolder(path, folder string) bool {
 
 // source says where the posts come from.
 func (w *work) source(set *settings) (content.Source, error) {
-	folder, inside, err := w.postsFolder(set)
+	src, _, err := w.sourceFrom(set)
+	return src, err
+}
+
+// sourceFrom is source, and also says which source the folder came from:
+// argument, BAUMKUCHEN_POSTS, settings, default or bundle.
+func (w *work) sourceFrom(set *settings) (content.Source, string, error) {
+	folder, inside, from, err := w.postsWhere(set)
 	if err != nil {
-		return nil, err
+		return nil, from, err
 	}
 	if !inside {
-		return content.NewDir(folder), nil
+		return content.NewDir(folder), from, nil
 	}
 	files, err := w.bundledContent()
 	if err != nil {
-		return nil, err
+		return nil, from, err
 	}
 	if files == nil {
-		return nil, errors.New(
+		return nil, from, errors.New(
 			"no posts: name a folder with `baumkuchen serve FOLDER`, or set BAUMKUCHEN_POSTS")
 	}
-	return content.NewFS(files, bundle.Root), nil
+	return content.NewFS(files, bundle.Root), "bundle", nil
 }
 
 // site makes the site a command works on: the settings, the posts, and the

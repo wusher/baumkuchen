@@ -1,6 +1,6 @@
 ok       program           VERSION
 ok       settings          blog/baumkuchen.yml
-ok       posts             blog/posts (argument): 1 published, 1 draft
+ok       posts             blog/posts (settings): 1 published, 1 draft
 ok       favicon           favicon.svg in blog/posts (SVG)
 off      touch icon        no apple-touch-icon.png
 ok       share image       images/cover.png in blog/posts

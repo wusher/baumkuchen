@@ -58,8 +58,8 @@ func TestLLMGuide(t *testing.T) {
 			t.Errorf("command could ask questions: %s", line)
 		}
 	}
-	if strings.Contains(guide, "doctor") {
-		t.Error("guide mentions doctor")
+	if strings.Contains(guideText, "doctor") {
+		t.Error("llm.md mentions doctor")
 	}
 	require := func(s string) {
 		t.Helper()

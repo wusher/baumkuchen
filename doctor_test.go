@@ -206,3 +206,25 @@ func TestDoctorBlockedCrawlers(t *testing.T) {
 	r.want(t, "feed.xml", "ok", "on")
 	r.want(t, "llms.txt", "off", "robots")
 }
+
+func TestDoctorPostsSource(t *testing.T) {
+	doctorFolder(t)
+	write(t, "blog/baumkuchen.yml", "posts: writing\n")
+	write(t, "blog/writing/one.md", starterPost)
+	r := doctorJSON(t, 0, "blog")
+	r.want(t, "posts", "ok", "blog/writing (settings)")
+
+	write(t, "blog/baumkuchen.yml", "posts: missing\n")
+	r = doctorJSON(t, 1, "blog")
+	for _, item := range r.Items {
+		if item.Name == "posts" && strings.HasPrefix(item.Message, "argument:") {
+			t.Errorf("blames the argument: %s", item.Message)
+		}
+	}
+	r.want(t, "posts", "error", "posts setting names")
+
+	os.Remove("blog/baumkuchen.yml")
+	write(t, "blog/posts/one.md", starterPost)
+	r = doctorJSON(t, 0, "blog/posts")
+	r.want(t, "posts", "ok", "(argument)")
+}

@@ -13,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -794,6 +795,58 @@ func TestExportFailsOnAMissingPictureEntry(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "a-broken.jpg") {
 		t.Errorf("the error must name the entry, got: %v", err)
+	}
+}
+
+func TestExportPictureWithLongName(t *testing.T) {
+	posts := t.TempDir()
+	name := strings.Repeat("あ", 80) + ".png" // 244 bytes
+	images := filepath.Join(posts, "images")
+	if err := os.Mkdir(images, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := pngFile(t, images, name, 8, 8)
+	media := "media/" + name
+	write(t, posts, "one.md", "---\ndate: 2026-01-01\n---\n\n# One\n\n# Sentence\n\n![Picture](/"+media+")\n")
+	out := t.TempDir()
+	if _, err := testSite(t, posts).ExportWith(out, false); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, filepath.Join(out, media)) != readFile(t, src) {
+		t.Error("the exported picture differs from the original")
+	}
+	files, err := readManifest(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(files, media) {
+		t.Errorf("manifest is missing %s", media)
+	}
+}
+
+func TestReplaceBuildFileLeavesNoTemporaryFile(t *testing.T) {
+	dir := t.TempDir()
+	name := strings.Repeat("a", 255)
+	dest := filepath.Join(dir, name)
+	if err := replaceBuildFile(dest, []byte("page")); err != nil {
+		t.Fatal(err)
+	}
+	// Renaming a file over a folder must fail.
+	if err := os.Remove(dest); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := replaceBuildFile(dest, nil); err == nil {
+		t.Fatal("replaced a folder with a file")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != name {
+		t.Errorf("unexpected files after replacement: %v", entries)
 	}
 }
 

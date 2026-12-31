@@ -41,7 +41,7 @@ func writeManifest(dir string, files []string) error {
 // replaceBuildFile writes beside the destination and moves the finished file
 // into place. A link at the destination is replaced without following it.
 func replaceBuildFile(path string, body []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
 	if err != nil {
 		return err
 	}

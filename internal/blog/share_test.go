@@ -98,11 +98,19 @@ func TestShareImageBuiltSize(t *testing.T) {
 func TestShareImageSkipsRawText(t *testing.T) {
 	const script = `<script>const image = '<img src="/media/hidden.png">';</script>`
 	const real = `<img src="/media/real.png" alt="Real">`
+	const hidden = `<img src="/media/hidden.png">`
 	for _, tc := range []struct {
 		title, body, site, want, alt string
 	}{
 		{"script", script + "\n" + real, "", "real.png", "Real"},
 		{"style", `<style>p::after { content: '<img src="/media/hidden.png">'; }</style>` + "\n" + real, "", "real.png", "Real"},
+		{"noscript", `<noscript>` + real + `</noscript>`, "", "real.png", "Real"},
+		{"noscript after hidden", `<noscript>` + `<script>x = '` + hidden + `';</script></noscript>` + "\n" + real, "", "real.png", "Real"},
+		{"xmp", `<xmp>` + hidden + `</xmp>` + "\n" + real, "", "real.png", "Real"},
+		{"iframe", `<iframe>` + hidden + `</iframe>` + "\n" + real, "", "real.png", "Real"},
+		{"noembed", `<noembed>` + hidden + `</noembed>` + "\n" + real, "", "real.png", "Real"},
+		{"noframes", `<noframes>` + hidden + `</noframes>` + "\n" + real, "", "real.png", "Real"},
+		{"plaintext", `<plaintext>` + hidden, "", "", ""},
 		{"fallback", script, "real.png", "real.png", ""},
 		{"none", script, "", "", ""},
 	} {

@@ -204,7 +204,6 @@ written to `build/goreleaser`. To try it without publishing:
     make setup     # the Go modules, and the link to the writing
     make link      # point ./posts at the folder where the writing lives
     make run       # the live site, on the address in the settings
-    make new       # a new draft; it asks for the title
     make audit     # what is written, and what is wrong with it
     make stats     # the same table, with the numbers only
     make export    # the static site, into the folder in the settings
@@ -935,28 +934,9 @@ that:
 
 ## The scripts
 
-    scripts/new-draft.sh     # a new draft, with the skeleton written for you
     scripts/audit.sh         # what is written, and what is wrong with it
     scripts/link-posts.sh    # point ./posts at the folder where the writing lives
     scripts/smoke.sh         # the finished program, out of the repository
-
-`new-draft.sh` asks for the title, or takes it as an argument. It builds the
-file name from the title (lower case, hyphens), refuses to write over a file
-that is already there, and prints the path it wrote. The file lands in the
-writing folder, under a folder named `posts`, and carries every setting a post
-can take, so nothing has to be remembered:
-
-    ---
-    date: 2026-08-20
-    tag:
-    draft: true
-    pinned: false
-    color:
-    depth:
-    ---
-
-An empty setting does nothing, so a file can be left as it is written. Give
-`INTO` to write somewhere else: `INTO=_drafts scripts/new-draft.sh "…"`.
 
 `audit.sh` is the audit above, and the section **The audit** says what it
 reports and how it counts.
@@ -972,7 +952,7 @@ reports and how it counts.
     internal/bundle/   putting the writing inside a copy of the program
     templates/  layout, index, post, 404
     static/     one stylesheet, one script, two typefaces
-    scripts/    the audit, the new draft, the link, the smoke test
+    scripts/    the audit, the link, the smoke test
     docs/       the screenshots in this README
     test-blog/  a second set of writing, made for the test
     posts/      a link to the writing, which lives outside this repository

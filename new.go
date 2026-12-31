@@ -62,8 +62,25 @@ func (w *work) newPost() error {
 }
 
 func (w *work) askPost(path string) (string, error) {
+	title, hasTitle := w.cmd.text("title")
+	if strings.ContainsAny(title, "\r\n") {
+		return "", usagef("--title must fit on one line")
+	}
+	date, hasDate := w.cmd.text("date")
+	var day time.Time
+	var err error
+	if hasDate {
+		day, err = time.Parse(time.DateOnly, date)
+		if err != nil {
+			return "", usagef("--date needs a date in the form YYYY-MM-DD")
+		}
+	}
+
 	input := bufio.NewScanner(w.in)
 	ask := func(prompt string) (string, error) {
+		if w.cmd.bool("yes") {
+			return "", nil
+		}
 		fmt.Fprint(w.err, prompt)
 		if input.Scan() {
 			return strings.TrimSpace(input.Text()), nil
@@ -80,17 +97,18 @@ func (w *work) askPost(path string) (string, error) {
 	if len(letters) > 0 {
 		letters[0] = unicode.ToUpper(letters[0])
 	}
-	title, err := ask("Title [" + string(letters) + "]: ")
-	if err != nil {
-		return "", err
+	if !hasTitle {
+		title, err = ask("Title [" + string(letters) + "]: ")
+		if err != nil {
+			return "", err
+		}
 	}
 	if title == "" {
 		title = string(letters)
 	}
 
 	today := time.Now().Format(time.DateOnly)
-	var day time.Time
-	for {
+	for !hasDate {
 		answer, err := ask("Date [" + today + "]: ")
 		if err != nil {
 			return "", err
@@ -104,9 +122,15 @@ func (w *work) askPost(path string) (string, error) {
 		}
 		fmt.Fprintln(w.err, "Write the date as YYYY-MM-DD.")
 	}
-	tag, err := ask("Tag (optional): ")
-	if err != nil {
-		return "", err
+	tag, hasTag := w.cmd.text("tag")
+	if !hasTag {
+		tag, err = ask("Tag (optional): ")
+		if err != nil {
+			return "", err
+		}
+	}
+	if _, given := w.cmd.text("draft"); given {
+		return blog.NewPost(title, day, tag, w.cmd.bool("draft")), nil
 	}
 	for {
 		answer, err := ask("Draft? [Y/n]: ")

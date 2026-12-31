@@ -7,7 +7,7 @@ Usage:
   baumkuchen bundle [folder] --out FILE
   baumkuchen check [folder] [flags]
   baumkuchen init [folder] [flags]
-  baumkuchen new PATH
+  baumkuchen new PATH [flags]
   baumkuchen version
   baumkuchen help [command]
 
@@ -125,9 +125,14 @@ Global flags:
 baumkuchen new — write a new post from a few questions
 
 Usage:
-  baumkuchen new PATH
+  baumkuchen new PATH [flags]
 
 Flags:
+  --title TEXT           the title of the post
+  --date DATE            the date of the post, YYYY-MM-DD
+  --tag TEXT             the tag of the post (empty for no tag)
+  --draft                make a draft (--draft=false for a finished post)
+  -y, --yes              take the defaults for the remaining questions
 
 Global flags:
   --config PATH          the settings file to read
@@ -156,7 +161,7 @@ Usage:
   baumkuchen bundle [folder] --out FILE
   baumkuchen check [folder] [flags]
   baumkuchen init [folder] [flags]
-  baumkuchen new PATH
+  baumkuchen new PATH [flags]
   baumkuchen version
   baumkuchen help [command]
 

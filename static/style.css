@@ -303,6 +303,11 @@ footer.site p { margin: 0; color: var(--muted); font: 400 .9rem/1.5 var(--sans);
 }
 .feed.pinned .card:hover h2 { color: var(--accent); }
 .feed.pinned .card .meta { margin: 0; }
+/* Right under the header the row sat 1rem lower than the middle: the header
+   leaves 2.4rem above it and the line below it leaves 1.4rem. The negative
+   margin collapses with the header's, so the room above is 1.4rem too. After
+   an intro, or on any other page, the room stays as it was. */
+main > .feed.pinned:first-child { margin-top: -1rem; }
 
 /* the room the label over the posts used to take */
 .feed:not(.pinned) { margin-top: 1.7rem; }

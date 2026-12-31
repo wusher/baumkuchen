@@ -1094,7 +1094,7 @@ func TestInitWritesTheSettingsFile(t *testing.T) {
 
 	// act
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"init", dir}, &stdout, &stderr)
+	code := run([]string{"init", "--yes", dir}, &stdout, &stderr)
 
 	// assert
 	if code != 0 {
@@ -1109,7 +1109,7 @@ func TestInitWritesTheSettingsFile(t *testing.T) {
 	}
 
 	// again, without the force: the file that is there stays
-	code = run([]string{"init", dir}, &stdout, &stderr)
+	code = run([]string{"init", "--yes", dir}, &stdout, &stderr)
 	if code != 1 {
 		t.Errorf("the code is %d, want 1 when the file is already there", code)
 	}
@@ -1118,7 +1118,7 @@ func TestInitWritesTheSettingsFile(t *testing.T) {
 	}
 
 	// and with it
-	code = run([]string{"init", "--force", dir}, &stdout, &stderr)
+	code = run([]string{"init", "--yes", "--force", dir}, &stdout, &stderr)
 	if code != 0 {
 		t.Errorf("the code is %d, want 0 with the force", code)
 	}
@@ -1130,7 +1130,7 @@ func TestInitWritesAFileThatIsRead(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(t.TempDir())
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"init", dir}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"init", "--yes", dir}, &stdout, &stderr); code != 0 {
 		t.Fatalf("the code is %d, want 0", code)
 	}
 

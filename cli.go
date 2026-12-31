@@ -108,9 +108,10 @@ func commandList() []command {
 		},
 		{
 			name:    "init",
-			summary: "write the settings file for a new site",
+			summary: "set up a new site from a few questions",
 			usage:   "  baumkuchen init [folder] [flags]\n",
 			flags: []flagDef{
+				{name: "yes", short: "y", desc: "accept the defaults without asking"},
 				{name: "force", desc: "write over a settings file that is already there"},
 			},
 			run: (*work).init,

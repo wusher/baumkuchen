@@ -82,10 +82,34 @@ Ctrl+C stops it cleanly.
 
 Both work the same whether the writing is in a folder or inside the program.
 
-**A new site.** `baumkuchen init my-blog` writes the settings file, the
-`posts` folder and a first post with all five depths in it, so the site can
-be served right away. The post is written once: when it is there, it is the
-writer's, and `init` does not write over it.
+**A new site.** Answer five questions, or give `--yes` (`-y`) to take all
+the defaults without reading input.
+
+    $ baumkuchen init my-blog
+    Site title [My blog]:
+    Description (optional):
+    Author (optional): Ada
+    Language [en]:
+    Public address (optional): https://ada.github.io/my-blog
+
+Press Enter to keep the title from the folder name, the default description,
+no author, English and no public address. If the address includes a folder,
+the program puts the folder in `base` and the rest in `url`.
+
+The program lists what it wrote or made, then prints the commands to open
+the site and start another post.
+
+    my-blog/baumkuchen.yml
+    my-blog/posts/
+    my-blog/posts/images/
+    my-blog/posts/hello.md
+
+    baumkuchen serve my-blog --open
+    baumkuchen new my-blog/posts/my-first-post.md
+
+Keep pictures in `posts/images/`. The first post shows all five depths.
+If `baumkuchen.yml` is already there, give `--force` to replace the settings.
+Even with `--force`, the program leaves an existing post alone.
 
 ## A new post
 

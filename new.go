@@ -32,6 +32,9 @@ func (w *work) newPost() error {
 	default:
 		return usagef("%s: a post needs the .md extension", path)
 	}
+	if strings.TrimSuffix(filepath.Base(path), ".md") == "" {
+		return usagef("%s: expected a file name before .md", path)
+	}
 	if info, err := os.Lstat(path); err == nil {
 		if info.IsDir() {
 			return fmt.Errorf("%s is a folder", path)
@@ -140,17 +143,22 @@ func (w *work) askPost(path string) (string, error) {
 		title = titleFromName(strings.TrimSuffix(filepath.Base(path), ".md"))
 	}
 	if w.cmd.bool("yes") {
+		if title == "" {
+			return "", usagef("the file name gives no title: write --title")
+		}
 		return blog.NewPost(title, day, tag, draft), nil
 	}
 
 	q := w.questions()
 	if !hasTitle {
-		answer, err := q.ask("Title [" + title + "]: ")
+		title, err = q.askUntil("Title ["+title+"]: ", title, func(answer string) error {
+			if answer == "" {
+				return errors.New("Write a title.")
+			}
+			return nil
+		})
 		if err != nil {
 			return "", err
-		}
-		if answer != "" {
-			title = answer
 		}
 	}
 	if !hasDate {

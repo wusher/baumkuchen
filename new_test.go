@@ -114,8 +114,24 @@ func TestNewMissingFileName(t *testing.T) {
 		t.Errorf("stdout %q, stderr %q", out, msg)
 	}
 	runNew(t, noAnswers(t), 2, "drafts/")
+	for _, path := range []string{"drafts/.md", ".md"} {
+		out, msg := runNew(t, noAnswers(t), 2, path, "--yes")
+		if out != "" || !strings.Contains(msg, "file name") || strings.Contains(msg, "Title") {
+			t.Errorf("%s: stdout %q, stderr %q", path, out, msg)
+		}
+	}
+	if out, _ := runNew(t, nil, 2, "drafts/___.md", "--yes"); out != "" {
+		t.Errorf("stdout %q", out)
+	}
 	if _, err := os.Stat("drafts"); !os.IsNotExist(err) {
 		t.Fatalf("expected no drafts folder, got %v", err)
+	}
+	runNew(t, noAnswers(t), 0, "drafts/___.md", "--title", "T", "--yes")
+	if _, msg := runNew(t, strings.NewReader("\nSecond\n\n\n\n"), 0, "./-.md"); !strings.Contains(msg, "Write a title") {
+		t.Errorf("stderr %q", msg)
+	}
+	if got, _ := os.ReadFile("-.md"); !strings.Contains(string(got), "\n# Second\n") {
+		t.Errorf("post %q", got)
 	}
 }
 

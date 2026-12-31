@@ -116,6 +116,12 @@ func commandList() []command {
 			run: (*work).init,
 		},
 		{
+			name:    "new",
+			summary: "write a new post from a few questions",
+			usage:   "  baumkuchen new PATH\n",
+			run:     (*work).newPost,
+		},
+		{
 			name:    "version",
 			summary: "say which build this is",
 			usage:   "  baumkuchen version\n",
@@ -401,7 +407,7 @@ func readArgs(argv []string) (*commandLine, error) {
 	return cmd, nil
 }
 
-// readCommand says which command to run, and which folder was named.
+// readCommand says which command to run, and which path was named.
 //
 // The first word is the command, unless it is the name of a folder. A word
 // that is close to the name of a command, and that no folder carries, is
@@ -433,7 +439,14 @@ func readCommand(words []string) (name, folder string, named bool, err error) {
 		}
 		return name, "", named, nil
 	}
-	if len(rest) > 1 {
+	kind := "folder"
+	if name == "new" {
+		kind = "path"
+		if len(rest) > 1 {
+			return "", "", false, usagef("expected one path, got %d: %s",
+				len(rest), strings.Join(rest, " "))
+		}
+	} else if len(rest) > 1 {
 		return "", "", false, usagef("expected at most one folder, got %d: %s",
 			len(rest), strings.Join(rest, " "))
 	}
@@ -441,7 +454,7 @@ func readCommand(words []string) (name, folder string, named bool, err error) {
 		folder = rest[0]
 		if isCommand(folder) {
 			return "", "", false, usagef(
-				"%s is the name of a command: write the folder as ./%s", folder, folder)
+				"%s is the name of a command: write the %s as ./%s", folder, kind, folder)
 		}
 	}
 	return name, folder, named, nil

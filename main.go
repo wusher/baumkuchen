@@ -9,6 +9,7 @@
 //	baumkuchen check --json        # say what is wrong with the posts
 //	baumkuchen bundle -o blog      # one file with the program and the posts in it
 //	baumkuchen init my-blog        # a new site, with a settings file
+//	baumkuchen new posts/why-rivers-meander.md  # a new post, from a few questions
 //	baumkuchen version             # say which build this is
 //
 // The templates, the stylesheet and the script are built into it, so a copy
@@ -101,7 +102,7 @@ func shortTime(stamp string) string {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(runWith(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 // run does what the command line asks, and gives the code to leave with.
@@ -109,7 +110,11 @@ func main() {
 // The codes are the usual ones: 0 when all went well, 1 when something went
 // wrong, and 2 when the command line itself was wrong.
 func run(argv []string, stdout, stderr io.Writer) int {
-	err := dispatch(argv, stdout, stderr)
+	return runWith(argv, nil, stdout, stderr)
+}
+
+func runWith(argv []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	err := dispatch(argv, stdin, stdout, stderr)
 	switch {
 	case err == nil:
 		return 0

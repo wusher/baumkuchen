@@ -8,6 +8,7 @@ package blog
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // StarterPost gives the first post the init command writes.
@@ -38,4 +39,21 @@ func starterLine(key string) string {
 		return "Three pages hold everything there is to say about it, and more besides."
 	}
 	return ""
+}
+
+// NewPost leaves each depth empty until the writer has something to publish.
+func NewPost(title string, date time.Time, tag string, draft bool) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "---\ndate: %s\n", date.Format(time.DateOnly))
+	if tag != "" {
+		fmt.Fprintf(&b, "tag: %s\n", tag)
+	}
+	if draft {
+		b.WriteString("draft: true\n")
+	}
+	fmt.Fprintf(&b, "---\n\n# %s\n", title)
+	for _, spec := range levelSpec {
+		fmt.Fprintf(&b, "\n# %s\n", spec.Label)
+	}
+	return b.String()
 }

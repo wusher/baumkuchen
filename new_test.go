@@ -108,6 +108,31 @@ func TestNewPaths(t *testing.T) {
 }
 
 func TestNewMissingFileName(t *testing.T) {
+	t.Run("empty title without a default", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		_, msg := runNew(t, strings.NewReader("\n\n\n"), 2, "drafts/___.md", "--title", "")
+		if !strings.Contains(msg, "--title") || strings.Contains(msg, "Title [") || strings.Contains(msg, "Date [") {
+			t.Errorf("stderr %q", msg)
+		}
+		if _, err := os.Stat("drafts"); !os.IsNotExist(err) {
+			t.Fatalf("expected no drafts folder, got %v", err)
+		}
+	})
+	t.Run("blank title", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		runNew(t, nil, 2, "b___.md", "--title", "   ", "--yes")
+		if _, err := os.Stat("b___.md"); !os.IsNotExist(err) {
+			t.Fatalf("expected no post, got %v", err)
+		}
+	})
+	t.Run("empty title with a default", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		runNew(t, nil, 0, "rivers.md", "--title", "", "--yes")
+		if got, _ := os.ReadFile("rivers.md"); !strings.Contains(string(got), "\n# Rivers\n") {
+			t.Errorf("post %q", got)
+		}
+	})
+
 	t.Chdir(t.TempDir())
 	out, msg := runNew(t, nil, 2, "drafts/", "--yes")
 	if out != "" || !strings.Contains(msg, "file name") {
@@ -172,6 +197,7 @@ func TestNewFlagAnswers(t *testing.T) {
 		flags                  []string
 		input, prompts, fields string
 	}{
+		{"trimmed title", []string{"--title", "  Rivers  "}, "2024-02-29\nwater\nn\n", date + tag + draft, "tag: water\n"},
 		{"title", []string{"--title", "Rivers"}, "2024-02-29\nwater\nn\n", date + tag + draft, "tag: water\n"},
 		{"date", []string{"--date", "2024-02-29"}, "Rivers\nwater\nn\n", title + tag + draft, "tag: water\n"},
 		{"tag", []string{"--tag", "water"}, "Rivers\n2024-02-29\nn\n", title + date + draft, "tag: water\n"},

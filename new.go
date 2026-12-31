@@ -142,10 +142,12 @@ func (w *work) askPost(path string) (string, error) {
 	if title == "" {
 		title = titleFromName(strings.TrimSuffix(filepath.Base(path), ".md"))
 	}
-	if w.cmd.bool("yes") {
-		if title == "" {
-			return "", usagef("the file name gives no title: write --title")
-		}
+	title = strings.TrimSpace(title)
+	yes := w.cmd.bool("yes")
+	if title == "" && (hasTitle || yes) {
+		return "", usagef("write --title with a non-empty title")
+	}
+	if yes {
 		return blog.NewPost(title, day, tag, draft), nil
 	}
 

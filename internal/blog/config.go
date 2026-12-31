@@ -184,18 +184,8 @@ func WithFavicon(raw []byte, name string) ([]byte, error) {
 // a file of only comments and blank lines: the decoder reports the end of the
 // stream, and with no setting in it that is the same as an empty file.
 func Load(raw []byte) (File, error) {
-	file := Defaults()
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return file, nil
-	}
-	// UnmarshalStrict in spirit: an unknown key is a typo, and a typo that is
-	// swallowed is a setting that quietly does nothing.
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	dec.KnownFields(true)
-	if err := dec.Decode(&file); err != nil {
-		if errors.Is(err, io.EOF) {
-			return Defaults(), nil
-		}
+	file, err := DecodeSettings(raw)
+	if err != nil {
 		return Defaults(), err
 	}
 	if err := ValidLang(file.Lang); err != nil {
@@ -301,4 +291,51 @@ func ValidAITraining(v string) error {
 		return nil
 	}
 	return fmt.Errorf("ai_training: %q is not one of allow, block", v)
+}
+
+// DecodeSettings reads the same YAML as Load, leaving value checks to the caller
+// so a report can show more than one mistake.
+func DecodeSettings(raw []byte) (File, error) {
+	file := Defaults()
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return file, nil
+	}
+	// UnmarshalStrict in spirit: an unknown key is a typo, and a typo that is
+	// swallowed is a setting that quietly does nothing.
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&file); err != nil {
+		if errors.Is(err, io.EOF) {
+			return Defaults(), nil
+		}
+		return Defaults(), err
+	}
+	return file, nil
+}
+
+// FeedOff gives the reason the feed is off, or an empty string when it is on.
+func FeedOff(origin string) string {
+	if origin == "" {
+		return "no url"
+	}
+	return ""
+}
+
+// SitemapOff gives the reason the sitemap is off.
+func SitemapOff(origin string, blocked bool) string {
+	if blocked {
+		return "robots block crawlers"
+	}
+	return FeedOff(origin)
+}
+
+// LLMSOff gives the reason the Markdown index is off.
+func LLMSOff(enabled, blocked bool) string {
+	if !enabled {
+		return "llms is false"
+	}
+	if blocked {
+		return "robots block crawlers"
+	}
+	return ""
 }

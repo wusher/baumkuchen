@@ -107,6 +107,15 @@ func commandList() []command {
 			run: (*work).check,
 		},
 		{
+			name:    "doctor",
+			summary: "show the setup and what was found",
+			usage:   "  baumkuchen doctor [folder] [flags]\n",
+			flags: []flagDef{
+				{name: "json", desc: "give the report as JSON"},
+			},
+			run: (*work).doctor,
+		},
+		{
 			name:    "init",
 			summary: "set up a new site from a few questions",
 			usage:   "  baumkuchen init [folder] [flags]\n",

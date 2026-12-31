@@ -23,7 +23,7 @@ type sitemapPages struct {
 
 // sitemapPages also lets robots.txt check the limit without encoding the XML.
 func (s *Site) sitemapPages() (*sitemapPages, error) {
-	if s.origin == "" || s.blockRobots {
+	if SitemapOff(s.origin, s.blockRobots) != "" {
 		return nil, nil
 	}
 	posts := s.store.Published()

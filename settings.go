@@ -144,18 +144,7 @@ func findSettings(explicit, folder string, bundled fs.FS) (*settings, error) {
 		name := bundle.Root + "/" + settingsName
 		raw, err := fs.ReadFile(bundled, name)
 		if err == nil {
-			file, err := blog.Load(raw)
-			if err != nil {
-				return nil, fmt.Errorf("the settings inside the program: %w", err)
-			}
-			return &settings{
-				file:    file,
-				dir:     ".",
-				from:    "the settings inside the program",
-				bytes:   raw,
-				written: blog.Written(raw),
-				inside:  true,
-			}, nil
+			return loadSettings(raw, ".", "the settings inside the program", true)
 		}
 	}
 	if _, err := os.Stat(settingsName); err == nil {
@@ -178,17 +167,17 @@ func readSettings(path, dir string) (*settings, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	return loadSettings(raw, dir, path, false)
+}
+
+// Keep the source on a load error so doctor can check the values separately.
+func loadSettings(raw []byte, dir, from string, inside bool) (*settings, error) {
 	file, err := blog.Load(raw)
+	set := &settings{file: file, dir: dir, from: from, bytes: raw, written: blog.Written(raw), inside: inside}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return set, fmt.Errorf("%s: %w", from, err)
 	}
-	return &settings{
-		file:    file,
-		dir:     dir,
-		from:    path,
-		bytes:   raw,
-		written: blog.Written(raw),
-	}, nil
+	return set, nil
 }
 
 // starterSettings is the settings file the init command writes, and the one

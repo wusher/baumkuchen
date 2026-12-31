@@ -291,3 +291,9 @@ func checkBuildFolder(root, folder string) error {
 	}
 	return nil
 }
+
+// HasBuild reports whether the folder holds a build manifest.
+func HasBuild(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, manifestName))
+	return err == nil && info.Mode().IsRegular()
+}

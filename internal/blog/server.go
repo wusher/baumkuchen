@@ -327,13 +327,28 @@ func TagPath(tag string) string {
 // Both the server and the build use the configured base and link style.
 // Without a public address it returns an empty string.
 func (s *Site) AbsoluteURL(rootPath string) string {
-	if s.origin == "" {
+	return absoluteURL(s.origin, s.base, s.links, rootPath)
+}
+
+// PublicBase gives the escaped folder of a build, or an empty string at the root.
+func (f File) PublicBase() string {
+	return cleanBase(f.Base)
+}
+
+// IndexURL gives the public address of the index for the settings of a build.
+func (f File) IndexURL() string {
+	origin, _ := cleanURL(f.URL)
+	return absoluteURL(origin, f.PublicBase(), f.Links, "/")
+}
+
+func absoluteURL(origin, base, links, rootPath string) string {
+	if origin == "" {
 		return ""
 	}
-	if s.links == LinksSlash {
+	if links == LinksSlash {
 		rootPath = string(slashLink([]byte(rootPath)))
 	}
-	return s.origin + s.base + rootPath
+	return origin + base + rootPath
 }
 
 // withTag marks a page as the page of one tag. The server and the export
@@ -609,7 +624,7 @@ func filesVersion(files fs.FS, pattern string) (string, error) {
 func (s *Site) renderTo(w io.Writer, name string, data pageData) error {
 	data.Year = time.Now().Year()
 	data.Site = s.title
-	data.HasFeed = s.origin != ""
+	data.HasFeed = FeedOff(s.origin) == ""
 	if data.Path != "" {
 		// Even on the local server, name the page as it will be published.
 		data.Canonical = s.AbsoluteURL(data.Path)

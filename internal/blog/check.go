@@ -2,7 +2,6 @@ package blog
 
 import (
 	"fmt"
-	"html"
 	"io/fs"
 	"net/url"
 	"strings"
@@ -223,7 +222,7 @@ var pictureAttrs = map[string]bool{
 func mediaRefs(h string) []string {
 	var out []string
 	add := func(value []byte) {
-		url := strings.TrimSpace(html.UnescapeString(string(value)))
+		url := strings.TrimSpace(unescapeAttribute(value))
 		if rest, ok := strings.CutPrefix(url, "/media/"); ok && rest != "" {
 			out = append(out, rest)
 		}

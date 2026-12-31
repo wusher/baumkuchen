@@ -347,3 +347,34 @@ func TestCheck_SrcsetCommaInURL(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckReadsPictureNamesAsHTMLAttributes(t *testing.T) {
+	for _, tc := range []struct {
+		name, tag, file string
+	}{
+		{"src", `<img src="/media/ideas&notes.png">`, "ideas&notes.png"},
+		{"srcset", `<img srcset="/media/ideas&notes.png 2x">`, "ideas&notes.png"},
+		{"terminated reference", `<img src="/media/a&amp;b.png">`, "a&b.png"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			images := filepath.Join(dir, "images")
+			if err := os.Mkdir(images, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			picture := pngFile(t, images, tc.file, 8, 8)
+			write(t, dir, "one.md", "---\ndate: 2026-01-02\n---\n\n# One\n\n# Sentence\n\n"+tc.tag+"\n")
+			site := testSite(t, dir)
+
+			if f := finding(site.Check(), KindMissingPicture); f != nil {
+				t.Errorf("a picture that is there is reported missing: %q", f.Message)
+			}
+			if err := os.Remove(picture); err != nil {
+				t.Fatal(err)
+			}
+			if f := finding(site.Check(), KindMissingPicture); f == nil || !strings.Contains(f.Message, tc.file) {
+				t.Errorf("want a missing picture named %q, got %+v", tc.file, f)
+			}
+		})
+	}
+}

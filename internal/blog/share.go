@@ -55,6 +55,11 @@ func (s *Site) postImage(p *Post) (string, string) {
 				continue
 			}
 			tag, more := z.TagName()
+			if string(tag) == "noscript" && kind == html.StartTagToken {
+				// The content is markup when scripts are off.
+				z.NextIsNotRawText()
+				continue
+			}
 			if string(tag) != "img" {
 				continue
 			}

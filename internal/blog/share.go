@@ -125,16 +125,19 @@ func (s *Site) shareImage(p *Post, built fs.FS) *shareImage {
 	return pic
 }
 
+var errImageName = errors.New("not a supported image name")
+var errImageData = errors.New("not a PNG, JPEG, GIF or WebP picture")
+
 // CheckShareImage distinguishes a missing picture from one the site cannot use.
 func CheckShareImage(media fs.FS, name string) error {
 	if !shareImageName(name) {
-		return errors.New("not a supported image name")
+		return errImageName
 	}
 	if !hasImage(media, name) {
 		return fs.ErrNotExist
 	}
 	if !decodableImage(media, name) {
-		return errors.New("not a PNG, JPEG, GIF or WebP picture")
+		return errImageData
 	}
 	return nil
 }

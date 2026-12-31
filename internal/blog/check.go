@@ -273,16 +273,17 @@ func (s *Site) pictureFindings() []Finding {
 			f.File, f.Slug = p.File, p.Slug
 			seen[p.Slug+"\x00"+name] = true
 		}
-		if !shareImageName(name) {
+		switch CheckShareImage(s.media, name) {
+		case errImageName:
 			f.Kind = KindBadImage
 			f.Message = fmt.Sprintf("image: %q must name a PNG, JPEG, GIF or WebP in the images folder", name)
-		} else if !hasImage(s.media, name) {
+		case fs.ErrNotExist:
 			f.Kind = KindMissingPicture
 			f.Message = fmt.Sprintf("image: %s is not in the images folder", name)
-		} else if !decodableImage(s.media, name) {
+		case errImageData:
 			f.Kind = KindBadImage
 			f.Message = fmt.Sprintf("image: %s is not a PNG, JPEG, GIF or WebP picture", name)
-		} else {
+		default:
 			return
 		}
 		if p == nil {

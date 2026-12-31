@@ -330,9 +330,15 @@ func (s *Site) AbsoluteURL(rootPath string) string {
 	return absoluteURL(s.origin, s.base, s.links, rootPath)
 }
 
+// PublicBase gives the escaped folder of a build, or an empty string at the root.
+func (f File) PublicBase() string {
+	return cleanBase(f.Base)
+}
+
 // IndexURL gives the public address of the index for the settings of a build.
 func (f File) IndexURL() string {
-	return absoluteURL(strings.TrimSuffix(f.URL, "/"), cleanBase(f.Base), f.Links, "/")
+	origin, _ := cleanURL(f.URL)
+	return absoluteURL(origin, f.PublicBase(), f.Links, "/")
 }
 
 func absoluteURL(origin, base, links, rootPath string) string {

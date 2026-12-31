@@ -18,15 +18,15 @@ import (
 const doctorSchema = 1
 
 type doctorReport struct {
-	Schema int `json:"schema"`
-	Items []doctorItem `json:"items"`
-	Errors int `json:"errors"`
-	Warnings int `json:"warnings"`
+	Schema   int          `json:"schema"`
+	Items    []doctorItem `json:"items"`
+	Errors   int          `json:"errors"`
+	Warnings int          `json:"warnings"`
 }
 
 type doctorItem struct {
-	Level string `json:"level"`
-	Name string `json:"name"`
+	Level   string `json:"level"`
+	Name    string `json:"name"`
 	Message string `json:"message"`
 }
 
@@ -48,8 +48,9 @@ func counted(n int, word string) string {
 }
 
 func (r *doctorReport) print(out io.Writer) {
+	oneLine := strings.NewReplacer("\r", " ", "\n", " ")
 	for _, item := range r.Items {
-		line := strings.Join(strings.FieldsFunc(item.Message, func(c rune) bool { return c == '\n' || c == '\r' }), " ")
+		line := oneLine.Replace(item.Message)
 		fmt.Fprintf(out, "%-8s %-17s %s\n", item.Level, item.Name, line)
 	}
 	fmt.Fprintln(out, "run `baumkuchen check` for the posts")
@@ -86,17 +87,22 @@ func (w *work) doctor() error {
 	src := r.posts(w, set)
 	r.icons(src, set, bundled)
 	if set.from == "" {
-		for _, name := range []string{"share image", "title", "heading", "description", "lang", "author", "url", "base", "links", "index", "robots", "ai_training", "sitemap.xml", "feed.xml", "robots.txt", "site.webmanifest", "llms.txt", "output", "server"} {
-			r.add("skip", name, unreadSettings)
-		}
+		r.add("skip", "share image", unreadSettings)
 	} else {
 		r.shareImage(src, set.file.Image)
-		r.siteSettings(set)
+	}
+	r.siteSettings(set)
+	if set.from == "" {
+		r.add("skip", "output", unreadSettings)
+		r.add("skip", "server", unreadSettings)
+	} else {
 		r.destinations(w, set, src)
 	}
 
 	if w.cmd.bool("json") {
-		if err := json.NewEncoder(w.out).Encode(r); err != nil {
+		enc := json.NewEncoder(w.out)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(r); err != nil {
 			return err
 		}
 	} else {
@@ -128,7 +134,11 @@ func (r *doctorReport) posts(w *work, set *settings) content.Source {
 	}
 	src, err := w.source(set)
 	if err != nil {
-		r.add("error", "posts", err.Error())
+		message := err.Error()
+		if source == "argument" {
+			message = "argument: " + message
+		}
+		r.add("error", "posts", message)
 		return nil
 	}
 	if _, inside := src.(*content.FS); inside {
@@ -159,7 +169,8 @@ func (r *doctorReport) icons(src content.Source, set *settings, bundled fs.FS) {
 			if icon == nil {
 				icon, file = src, name
 			}
-			r.add("ok", "favicon", file+" in "+icon.Label()+" ("+name+")")
+			kind := strings.ToUpper(strings.TrimPrefix(filepath.Ext(name), "."))
+			r.add("ok", "favicon", file+" in "+icon.Label()+" ("+kind+")")
 		}
 	}
 	if src == nil {
@@ -200,9 +211,16 @@ func (r *doctorReport) shareImage(src content.Source, name string) {
 
 func (r *doctorReport) siteSettings(set *settings) {
 	f := set.file
+	add := func(level, name, message string) {
+		if set.from == "" {
+			r.add("skip", name, unreadSettings)
+			return
+		}
+		r.add(level, name, message)
+	}
 	value := func(name, text string, err error) {
 		if err != nil {
-			r.add("error", name, err.Error())
+			add("error", name, err.Error())
 			return
 		}
 		level := "ok"
@@ -212,16 +230,16 @@ func (r *doctorReport) siteSettings(set *settings) {
 		if !set.names(name) {
 			text += " (default)"
 		}
-		if (name == "robots" || name == "ai_training") && level == "ok" && set.names(name) && strings.Trim(strings.TrimSpace(f.Base), "/") != "" {
+		if (name == "robots" || name == "ai_training") && level == "ok" && set.names(name) && f.PublicBase() != "" {
 			level = "warning"
 			text += ": crawlers only read robots.txt at the host root"
 		}
-		r.add(level, name, text)
+		add(level, name, text)
 	}
 	value("title", f.Title, nil)
 	value("heading", f.Heading, nil)
 	if f.Description == "" {
-		r.add("ok", "description", blog.DefaultDescription+" (default)")
+		add("ok", "description", blog.DefaultDescription+" (default)")
 	} else {
 		value("description", f.Description, nil)
 	}
@@ -230,37 +248,41 @@ func (r *doctorReport) siteSettings(set *settings) {
 	urlErr, linksErr := blog.ValidURL(f.URL), blog.ValidLinks(f.Links)
 	value("url", f.URL, urlErr)
 	value("base", f.Base, nil)
-	value("links", f.Links, linksErr)
+	if f.Links == "" {
+		add("ok", "links", blog.LinksBare+" (default)")
+	} else {
+		value("links", f.Links, linksErr)
+	}
 	switch {
 	case urlErr != nil || linksErr != nil:
-		r.add("skip", "index", "invalid url or links")
+		add("skip", "index", "invalid url or links")
 	case f.URL == "":
-		r.add("off", "index", "no url for canonical links")
+		add("off", "index", "no url for canonical links")
 	default:
-		r.add("ok", "index", f.IndexURL())
+		add("ok", "index", f.IndexURL())
 	}
 	robotsErr := blog.ValidRobots(f.Robots)
 	value("robots", f.Robots, robotsErr)
 	value("ai_training", f.AITraining, blog.ValidAITraining(f.AITraining))
-	generated := func(name, reason string, invalid bool) {
+	generated := func(name, on, reason string, invalid bool) {
 		switch {
 		case invalid:
-			r.add("skip", name, "invalid settings")
+			add("skip", name, "invalid settings")
 		case reason != "":
-			r.add("off", name, reason)
+			add("off", name, reason)
 		default:
-			r.add("ok", name, "on")
+			add("ok", name, "on: "+on)
 		}
 	}
 	blocked := f.Robots == blog.RobotsBlock
-	generated("sitemap.xml", blog.SitemapOff(f.URL, blocked), urlErr != nil || robotsErr != nil)
-	generated("feed.xml", blog.FeedOff(f.URL), urlErr != nil)
-	r.add("ok", "robots.txt", "always written")
-	r.add("ok", "site.webmanifest", "always written")
+	generated("sitemap.xml", "url set and crawlers allowed", blog.SitemapOff(f.URL, blocked), urlErr != nil || robotsErr != nil)
+	generated("feed.xml", "url set", blog.FeedOff(f.URL), urlErr != nil)
+	add("ok", "robots.txt", "always written")
+	add("ok", "site.webmanifest", "always written")
 	if err := blog.ValidLLMS(f.URL, f.LLMS); err != nil {
-		r.add("error", "llms.txt", err.Error())
+		add("error", "llms.txt", err.Error())
 	} else {
-		generated("llms.txt", blog.LLMSOff(f.LLMS, blocked), f.LLMS && (urlErr != nil || robotsErr != nil))
+		generated("llms.txt", "llms enabled and crawlers allowed", blog.LLMSOff(f.LLMS, blocked), f.LLMS && (urlErr != nil || robotsErr != nil))
 	}
 }
 
@@ -270,20 +292,28 @@ func (r *doctorReport) destinations(w *work, set *settings, src content.Source) 
 	if dir, ok := src.(*content.Dir); ok && err == nil {
 		err = checkBuildPaths(out, dir.Label())
 	}
+	label := out
+	if !set.names("dist") || set.file.Dist == "" {
+		label += " (default)"
+	}
 	switch {
 	case err != nil:
 		r.add("error", "output", err.Error())
 	case blog.HasBuild(out):
-		r.add("ok", "output", out+" (build found)")
+		r.add("ok", "output", label+" (build found)")
 	default:
-		r.add("ok", "output", out+" (no build found)")
+		r.add("ok", "output", label+" (no build found)")
 	}
 	addr := w.addr(set)
+	label = addr
+	if !set.names("addr") || set.file.Addr == "" {
+		label += " (default)"
+	}
 	if err := checkAddr(addr); err != nil {
 		r.add("error", "server", err.Error())
 	} else if w.drafts(addr) {
-		r.add("ok", "server", addr+" (drafts shown)")
+		r.add("ok", "server", label+" (drafts shown)")
 	} else {
-		r.add("ok", "server", addr+" (drafts hidden)")
+		r.add("ok", "server", label+" (drafts hidden)")
 	}
 }

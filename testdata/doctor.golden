@@ -1,0 +1,26 @@
+ok       program           VERSION
+ok       settings          blog/baumkuchen.yml
+ok       posts             blog/posts (argument): 1 published, 1 draft
+ok       favicon           favicon.svg in blog/posts (SVG)
+off      touch icon        no apple-touch-icon.png
+ok       share image       images/cover.png in blog/posts
+ok       title             Ada writes
+off      heading           empty (default)
+ok       description       A blog that lets you choose how deep you read: Sentence, Paragraph, Short, Medium or Long. (default)
+ok       lang              en (default)
+off      author            empty (default)
+ok       url               https://example.org
+ok       base              /my blog
+ok       links             slash
+ok       index             https://example.org/my%20blog/
+ok       robots            allow (default)
+off      ai_training       empty (default)
+ok       sitemap.xml       on: url set and crawlers allowed
+ok       feed.xml          on: url set
+ok       robots.txt        always written
+ok       site.webmanifest  always written
+ok       llms.txt          on: llms enabled and crawlers allowed
+ok       output            blog/dist (default) (no build found)
+ok       server            127.0.0.1:8080 (default) (drafts shown)
+run `baumkuchen check` for the posts
+0 errors, 0 warnings

@@ -25,6 +25,9 @@ func TestDoctorSettings(t *testing.T) {
 		t.Fatal("accepted an unknown key")
 	}
 	f = File{URL: "https://example.org/", Base: "/my blog/", Links: LinksSlash}
+	if got := f.PublicBase(); got != "/my%20blog" {
+		t.Fatal(got)
+	}
 	if got := f.IndexURL(); got != "https://example.org/my%20blog/" {
 		t.Fatal(got)
 	}
@@ -56,8 +59,8 @@ func TestDoctorFiles(t *testing.T) {
 func TestDoctorPictures(t *testing.T) {
 	files := fstest.MapFS{
 		"favicon.svg": {Data: []byte("<svg/>")},
-		"good.png": {Data: solidPNG(t, 2, 2, color.RGBA{})},
-		"bad.png": {Data: []byte("text")},
+		"good.png":    {Data: solidPNG(t, 2, 2, color.RGBA{})},
+		"bad.png":     {Data: []byte("text")},
 	}
 	src := content.NewFS(files, "")
 	if name, err := InspectFavicon(src, nil, ""); err != nil || name != "favicon.svg" {

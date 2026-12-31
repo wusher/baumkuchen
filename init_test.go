@@ -66,7 +66,7 @@ func TestSiteInitDefaults(t *testing.T) {
 }
 
 func TestSiteInitAnswers(t *testing.T) {
-	for _, title := range []string{`Rivers: a "short" history #1`, `- Ada's \ notes`, "A\tB\rC"} {
+	for _, title := range []string{`Rivers: a "short" history #1`, `- Ada's \ notes`, "A\tB\rC", "Rivers\x7f", "Rivers\u009b"} {
 		t.Chdir(t.TempDir())
 		runSiteInit(t, title+"\nA river blog\nAda\nde-CH\n  https://ada.github.io/my-blog/  \n", 0, "site")
 		raw := siteFile(t, "site/baumkuchen.yml")
@@ -188,5 +188,14 @@ func TestSiteInitAddressPath(t *testing.T) {
 	file, err := blog.Load([]byte(siteFile(t, settingsName)))
 	if err != nil || file.URL != origin || file.Base != "/my-blog" {
 		t.Fatalf("settings: %+v, %v", file, err)
+	}
+}
+
+func TestSiteInitYesControlFolder(t *testing.T) {
+	t.Chdir(t.TempDir())
+	runSiteInit(t, "", 0, "--yes", "my\x7fblog")
+	raw := siteFile(t, "my\x7fblog/baumkuchen.yml")
+	if _, err := blog.Load([]byte(raw)); err != nil {
+		t.Fatalf("settings do not read: %v", err)
 	}
 }

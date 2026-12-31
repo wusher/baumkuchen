@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/wusher/baumkuchen/internal/blog"
 )
@@ -157,11 +158,30 @@ func (w *work) siteSettings(title string) (string, error) {
 	for i, line := range lines {
 		key, _, _ := strings.Cut(line, ":")
 		if value, ok := values[key]; ok {
-			quoted, _ := json.Marshal(value)
-			lines[i] = key + ": " + string(quoted)
+			lines[i] = key + ": " + yamlQuote(value)
 		}
 	}
-	return strings.Join(lines, "\n"), nil
+	settings := strings.Join(lines, "\n")
+	// Never write a file that does not read.
+	if _, err := blog.Load([]byte(settings)); err != nil {
+		return "", fmt.Errorf("the answers do not make valid settings: %w", err)
+	}
+	return settings, nil
+}
+
+// Quote a value as a double-quoted YAML scalar. JSON leaves DEL and the C1
+// characters raw, but YAML does not allow them, so write them as escapes.
+func yamlQuote(value string) string {
+	quoted, _ := json.Marshal(value)
+	var b strings.Builder
+	for _, r := range string(quoted) {
+		if unicode.IsControl(r) {
+			fmt.Fprintf(&b, `\u%04X`, r)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // Allow unreserved characters, sub-delimiters, slashes and percent escapes.

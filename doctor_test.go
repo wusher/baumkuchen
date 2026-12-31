@@ -227,4 +227,13 @@ func TestDoctorPostsSource(t *testing.T) {
 	write(t, "blog/posts/one.md", starterPost)
 	r = doctorJSON(t, 0, "blog/posts")
 	r.want(t, "posts", "ok", "(argument)")
+
+	write(t, "baumkuchen.yml", "title: x\n")
+	write(t, "posts/one.md", starterPost)
+	r = doctorJSON(t, 0)
+	r.want(t, "posts", "ok", "posts (default)")
+
+	write(t, "baumkuchen.yml", "posts: posts\n")
+	r = doctorJSON(t, 0)
+	r.want(t, "posts", "ok", "posts (settings)")
 }

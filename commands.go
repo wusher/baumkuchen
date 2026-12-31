@@ -228,23 +228,28 @@ func (w *work) postsWhere(set *settings) (folder string, inside bool, source str
 		return "", true, "default", nil
 	}
 	if set.file.Posts != "" {
+		named := set.names("posts")
+		source = "default"
+		if named {
+			source = "settings"
+		}
 		folder = set.resolve(set.file.Posts)
 		if content.NewDir(folder).Exists() {
-			return folder, false, "settings", nil
+			return folder, false, source, nil
 		}
 		// a folder the settings name that is not there is a fault, and the
 		// writing is not looked for anywhere else. The one way out is a
 		// program that carries its own posts, when the name is only missing.
 		if info, statErr := os.Stat(folder); statErr == nil && !info.IsDir() {
-			return "", false, "settings", namedPostsError(folder)
+			return "", false, source, namedPostsError(folder)
 		}
-		if set.names("posts") {
+		if named {
 			files, err := w.bundledContent()
 			if err != nil {
-				return "", false, "settings", err
+				return "", false, source, err
 			}
 			if files == nil {
-				return "", false, "settings", namedPostsError(folder)
+				return "", false, source, namedPostsError(folder)
 			}
 		}
 	}

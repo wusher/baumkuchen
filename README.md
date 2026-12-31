@@ -51,11 +51,16 @@ path and the flags may come in any order after it.
     baumkuchen bundle ~/blog -o one  # one file with the program and the writing in it
     baumkuchen init my-blog          # the settings file and a first post
     baumkuchen new posts/rivers.md --title "Why rivers meander" --tag geography --yes
+    baumkuchen llm                   # the guide for a coding agent
     baumkuchen version               # which build this is
     baumkuchen help                  # the same help, as a command
 
 `serve` is the one that stands in for the others: `baumkuchen ~/blog` and
 `baumkuchen serve ~/blog` are the same command.
+
+Tell a coding agent to run `baumkuchen llm` for a Markdown guide to setting
+up a site and writing posts. This command works even without a settings file.
+The separate `llms` setting publishes `/llms.txt` for readers of the site.
 
 Every command understands `--config PATH`, `--quiet` and `--help`. Each
 command has flags of its own, and `baumkuchen <command> --help` lists them.
@@ -768,6 +773,8 @@ every page. With `allow`, only draft pages and the 404 page carry that tag.
 `robots.txt` is a request, not a lock. Anyone can still read the pages.
 
 ### A Markdown index for AI tools
+
+For the guide to running the program, use [`baumkuchen llm`](#the-commands).
 
 Set `llms: true` to build and serve [`/llms.txt`](https://llmstxt.org/).
 It is off by default. When enabled, it needs `url` or `--url` for absolute

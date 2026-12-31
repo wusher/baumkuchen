@@ -139,6 +139,12 @@ func commandList() []command {
 			run: (*work).newPost,
 		},
 		{
+			name:    "llm",
+			summary: "print a guide for the agent running baumkuchen (the llms setting is for readers)",
+			usage:   "  baumkuchen llm\n",
+			run:     (*work).llm,
+		},
+		{
 			name:    "version",
 			summary: "say which build this is",
 			usage:   "  baumkuchen version\n",
@@ -455,6 +461,9 @@ func readCommand(words []string) (name, folder string, named bool, err error) {
 			return name, rest[0], named, nil
 		}
 		return name, "", named, nil
+	}
+	if name == "llm" && len(rest) != 0 {
+		return "", "", false, usagef("llm takes no arguments")
 	}
 	kind := "folder"
 	if name == "new" {

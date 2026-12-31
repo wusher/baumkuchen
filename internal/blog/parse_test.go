@@ -3,6 +3,7 @@ package blog
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -379,5 +380,24 @@ func TestSingleDepthsAreNotDuplicates(t *testing.T) {
 	}
 	if len(p.Duplicates) != 0 {
 		t.Errorf("Duplicates = %v, want none", p.Duplicates)
+	}
+}
+
+func TestGuideNames(t *testing.T) {
+	var headings []string
+	for _, level := range levelSpec {
+		headings = append(headings, level.Label)
+	}
+	if got := DepthHeadings(); !slices.Equal(got, headings) {
+		t.Errorf("depth headings = %v, want %v", got, headings)
+	}
+
+	var colors []string
+	for name := range colorNames {
+		colors = append(colors, name)
+	}
+	slices.Sort(colors)
+	if got := ColorNames(); !slices.Equal(got, colors) {
+		t.Errorf("color names = %v, want %v", got, colors)
 	}
 }

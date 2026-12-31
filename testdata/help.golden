@@ -9,6 +9,7 @@ Usage:
   baumkuchen doctor [folder] [flags]
   baumkuchen init [folder] [flags]
   baumkuchen new PATH [flags]
+  baumkuchen llm
   baumkuchen version
   baumkuchen help [command]
 
@@ -20,6 +21,7 @@ Commands:
   doctor   show the setup and what was found
   init     set up a new site from a few questions
   new      write a new post from a few questions
+  llm      print a guide for the agent running baumkuchen (the llms setting is for readers)
   version  say which build this is
   help     show this help and stop
 
@@ -156,6 +158,19 @@ Global flags:
   -q, --quiet            say nothing but the result
   -h, --help             show this help and stop
   -V, --version          say which build this is
+===== baumkuchen llm --help =====
+baumkuchen llm — print a guide for the agent running baumkuchen (the llms setting is for readers)
+
+Usage:
+  baumkuchen llm
+
+Flags:
+
+Global flags:
+  --config PATH          the settings file to read
+  -q, --quiet            say nothing but the result
+  -h, --help             show this help and stop
+  -V, --version          say which build this is
 ===== baumkuchen version --help =====
 baumkuchen version — say which build this is
 
@@ -180,6 +195,7 @@ Usage:
   baumkuchen doctor [folder] [flags]
   baumkuchen init [folder] [flags]
   baumkuchen new PATH [flags]
+  baumkuchen llm
   baumkuchen version
   baumkuchen help [command]
 
@@ -191,6 +207,7 @@ Commands:
   doctor   show the setup and what was found
   init     set up a new site from a few questions
   new      write a new post from a few questions
+  llm      print a guide for the agent running baumkuchen (the llms setting is for readers)
   version  say which build this is
   help     show this help and stop
 
